@@ -2,12 +2,16 @@
 
 适用 OpenAPI v1，SDK 版本 v1.0.0。用于商户服务端管理一个应用的监控地址、接收 Webhook。首次接入先运行只读示例，看到本应用的 `app_` 编号后再添加地址。
 
+[在线接口手册](API.md) · [六链事件字典](API.md#5-六链完整事件码) · [交易类型筛选](#按交易类型筛选)
+
 ## 1. 接入准备
 
 Go 1.21+，仅使用标准库。在业务项目的 Go 模块目录执行以下命令。
 
+以下命令固定到支持交易类型筛选的源码提交。旧版同名标签 `v1.0.0` 不包含本次更新。
+
 ```bash
-go get github.com/toi64464524/tingfeng-go-sdk@v1.0.0
+go get github.com/toi64464524/tingfeng-go-sdk@52ee319d586a8144ef7ffa278b463f50537ef349
 ```
 
 在 Go 文件中使用 `import tf "github.com/toi64464524/tingfeng-go-sdk"`。
@@ -16,7 +20,7 @@ go get github.com/toi64464524/tingfeng-go-sdk@v1.0.0
 
 环境变量 | 到哪里取 | 用途
 ---|---|---
-`TF_BASE_URL` | 测试环境 `https://tingfeng-api.te-dd.com`，正式域名另行提供 | 只填根域名，SDK 自动加 `/api/v1`
+`TF_BASE_URL` | 正式环境 `https://tingfeng-api.te-dd.com` | 只填根域名，SDK 自动加 `/api/v1`
 `TF_API_KEY_ID` | 应用详情中的 OpenAPI Key ID | 请求身份
 `TF_API_SECRET` | 同一应用的 API Secret | 发送请求时计算签名
 `TF_WEBHOOK_KEY_ID` | 同一应用的 Webhook Key ID | 接收回调时核对身份
@@ -157,3 +161,18 @@ python tests/mock.py go test -count=1 ./...
 ```
 
 看到 `PASS` 即通过。覆盖七个接口、第二页游标、404、随机 nonce、原始正文签名、Webhook 正常及篡改验证。更多事件对象和签名样例见 [接口手册](API.md)。
+
+## 按交易类型筛选
+
+商户后台先在应用的事件设置中勾选允许的交易类型和事件。OpenAPI 管理地址规则，不能借此放宽应用限制。继承应用时省略 `event_codes` 和 `event_options`。
+
+创建或更新地址时，使用 `rule_mode: custom`，传入完整的 `event_codes` 和生效高度，更新时还需当前 `rule_version`。以下代码在已有请求参数中设置只收普通交易，保留其他事件参数。其中 options 是已有的可写事件参数映射。
+
+```go
+options["transaction_types"] = []string{tf.TransactionNormal}
+data["event_options"] = options
+```
+
+仅收内部交易时改用 `tf.TransactionInternal`。两种都收可省略该字段，或同时传两个值。不要传空数组或 `mixed`。
+
+验签后逐条读取 `notifications[].transaction_type`。同笔 TON 交易可同时有普通 NFT 转移或上架拍卖和内部 GRAM 转账，只选普通交易仍能收到已订阅的 NFT 事件。按 `notification_id` 去重。详见 [接口手册](API.md)。
