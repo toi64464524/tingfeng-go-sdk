@@ -1,6 +1,10 @@
 # 听风 OpenAPI 与 Webhook 接入手册
 
-**适用版本** v1.0.0 · 测试环境核对日期 2026-12-11。测试入口为 `https://tingfeng-api.te-dd.com`，正式域名由平台单独提供。以下路径相对于该域名，所有请求均使用 HTTPS。本文面向商户服务端。
+**适用版本** v1.0.0 · 正式入口为 `https://tingfeng-api.te-dd.com`。示例中写入、修改和删除地址的请求会改变应用配置。以下路径相对于该域名，所有请求均使用 HTTPS。本文面向商户服务端。
+
+[快速接入](#1-从获取密钥到收到第一条通知) · [签名](#2-签名请求) · [接口参数](#3-七个已实现接口) · [回调验签](#4-webhook-批次通知和链上事件) · [事件字典](#5-六链完整事件码) · [错误与重试](#6-错误与重试)
+
+**选择 SDK**　[PHP](https://github.com/toi64464524/tingfeng-php-sdk#readme) · [Go](https://github.com/toi64464524/tingfeng-go-sdk#readme) · [Python](https://github.com/toi64464524/tingfeng-py-sdk#readme) · [Node.js](https://github.com/toi64464524/tingfeng-nodejs-sdk#readme)
 
 ## 1. 从获取密钥到收到第一条通知
 
@@ -70,6 +74,7 @@ print(call("GET", "/api/v1/app"))
 | effective_basis  | object           | 三种写操作均必填，只含 `height`。值为非负十进制**字符串**，除 0 外无前导零。更新时不能低于地址现有生效高度。Solana 按槽位                                                                             |
 | rule_mode        | string           | `inherit`（创建默认）继承应用规则；`custom` 自选事件。继承模式省略 `event_codes` 和 `event_options` 或传 null                                                                   |
 | event_codes      | string[]         | 自定义模式提供确切事件码数组，不可重复，必须属于本应用当前可选范围。空数组表示没有选中事件                                                                                                        |
+| event_options.transaction_types | string[] | 自定义规则可选。非空且不可重复，只接受 `normal`、`internal`，省略则不额外限制类型。应用与地址取交集，先筛类型再匹配事件。 |
 | event_options    | object           | 以选中的完整事件码为键，例如 `{"ethereum.usdt.income":{"min_amount_units":"1000000"}}`。金额门槛按最小单位，以非负十进制字符串传递，最多 78 位。地址门槛不能低于应用门槛。冻结、权限变化、资源消费和 Fragment 收藏事件使用空选项 |
 | rule_version     | string           | 修改、删除必填。从最新详情读取，首次通常为 `"1"`。版本冲突重新读取后再决定是否提交                                                                                                         |
 | own_state        | string           | 仅 PATCH。暂停用 `paused`，恢复用 `active`。需要日后恢复时使用暂停                                                                                                        |
@@ -83,7 +88,7 @@ basis = {"height": "22000000"}
 monitor = call("POST", "/api/v1/addresses", {
     "address": "0x1111111111111111111111111111111111111111",
     "rule_mode": "custom", "event_codes": ["ethereum.usdt.income"],
-    "event_options": {"ethereum.usdt.income": {"min_amount_units": "1000000"}},
+    "event_options": {"transaction_types": ["normal"], "ethereum.usdt.income": {"min_amount_units": "1000000"}},
     "custom_reference": "customer-42", "effective_basis": basis,
 })["monitor"]
 path = "/api/v1/addresses/" + monitor["id"]
@@ -125,7 +130,7 @@ def verify_callback(headers, raw_body, webhook_secret):
 | created_at / event              | 通知生成时间与链上事件对象。计算链上到接收的时差应使用 event.block_time               |
 |                                 |                                                            |
 
-同笔交易中的每个操作单独分类。BTC 直接转账归为普通交易。ETH、BSC 和 TRON 根据内部调用轨迹或代币日志合约与入口合约的差异识别内部操作。Solana 根据内部指令识别。TON 根据合约消息操作码、回弹、Jetton 内部转账和 NFT 分配指令识别。普通钱包转账和文字备注不会仅因使用 TON 内部消息就归为内部交易。分类依据可用的链上数据，无法还原完整的合约调用关系。该字段不影响去重和计费。
+同笔交易中的每个操作单独分类。BTC 直接转账归为普通交易。ETH、BSC 和 TRON 根据内部调用轨迹或代币日志合约与入口合约的差异识别内部操作。Solana 根据内部指令识别。TON Fragment 匿名号码和匿名用户名的 NFT 转入、转出、上架拍卖属于普通交易。随附的 GRAM 资金转移、退款和手续费如产生通知，属于内部交易。普通钱包转账和文字备注不会仅因使用 TON 内部消息就归为内部交易。分类依据可用的链上数据，无法还原完整的合约调用关系。该字段不影响去重和计费。
 
 TON 新增监控时，`display_address` 和 `matched_address` 保留提交时的 EQ/UQ 格式。原始地址默认用可弹回格式展示。比较地址请解码为工作链与账户哈希，避免把同一账户的不同格式认成不同地址。`event.from_address` 与 `event.to_address` 为链上事件的统一展示值。
 

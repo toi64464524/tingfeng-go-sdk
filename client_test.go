@@ -4,11 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	tf "github.com/toi64464524/tingfeng-go-sdk"
 	"net/http"
 	"os"
 	"strings"
 	"testing"
-	tf "github.com/toi64464524/tingfeng-go-sdk"
 )
 
 func flow(ctx context.Context, client *tf.Client, address, height string) error {
@@ -25,7 +25,10 @@ func flow(ctx context.Context, client *tf.Client, address, height string) error 
 		}
 	}
 	basis := tf.Data{"height": height}
-	created, err := client.CreateAddress(ctx, tf.Data{"address": address, "effective_basis": basis, "custom_reference": "客户-42"})
+	created, err := client.CreateAddress(ctx, tf.Data{"address": address, "effective_basis": basis, "custom_reference": "客户-42",
+		"rule_mode": "custom", "event_codes": []string{"ethereum.usdt.income"},
+		"event_options": tf.Data{"transaction_types": []string{tf.TransactionNormal}},
+	})
 	if err != nil {
 		return err
 	}
@@ -77,6 +80,10 @@ func TestContract(t *testing.T) {
 	batch, err := tf.VerifyWebhook("hook_demo", os.Getenv("TF_WEBHOOK_SECRET"), headers, body)
 	if err != nil || batch["request_id"] != "batch1" {
 		t.Fatal(err)
+	}
+	events := batch["notifications"].([]any)
+	if events[0].(tf.Data)["transaction_type"] != tf.TransactionNormal || events[1].(tf.Data)["transaction_type"] != tf.TransactionInternal {
+		t.Fatal("逐条交易类型不匹配")
 	}
 	if _, err = tf.VerifyWebhook("hook_demo", os.Getenv("TF_WEBHOOK_SECRET"), headers, append(body, 32)); err == nil {
 		t.Fatal("篡改应失败")

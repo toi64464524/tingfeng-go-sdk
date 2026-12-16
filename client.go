@@ -20,6 +20,11 @@ import (
 	"time"
 )
 
+const (
+	TransactionNormal   = "normal"
+	TransactionInternal = "internal"
+)
+
 type Data = map[string]any
 type Client struct {
 	origin, key, secret string

@@ -22,11 +22,13 @@ def sign(secret, text):
 address = "0x" + "1"*40
 basis = {"height": "12345"}
 create = {"address": address, "effective_basis": basis, "custom_reference": "客户-42"}
+create.update(rule_mode="custom", event_codes=["ethereum.usdt.income"],
+              event_options={"transaction_types": ["normal"]})
 update = {"rule_version": "1", "effective_basis": basis, "own_state": "paused"}
 delete = {"rule_version": "2", "effective_basis": basis}
 steps = [
     ("GET", "app", None, 200, {"app":{"id":"app_demo","chain":"ethereum"}}),
-    ("GET", "events", None, 200, {"implemented_enabled_event_codes":["tron.trx.income"]}),
+    ("GET", "events", None, 200, {"implemented_enabled_event_codes":["ethereum.usdt.income"]}),
     ("GET", "addresses?limit=25", None, 200, {"items":[], "next_after_id":"monitor_A"}),
     ("GET", "addresses?limit=25&after_id=monitor_A", None, 200, {"items":[], "next_after_id":None}),
     ("POST", "addresses", create, 201, {"monitor":{"id":"monitor_B","rule_version":"1"}}),
@@ -72,7 +74,7 @@ if __name__ == "__main__":
     with ThreadingHTTPServer(("127.0.0.1",0), Handler) as server:
         threading.Thread(target=server.serve_forever,daemon=True).start()
         secret = secrets.token_hex(32)
-        body = '{"request_id":"batch1","app_id":"app_demo","notifications":[{"notification_id":"n1"}]}'
+        body = '{"request_id":"batch1","app_id":"app_demo","notifications":[{"notification_id":"n1","transaction_type":"normal"},{"notification_id":"n2","transaction_type":"internal"}]}'
         ts, nonce = str(int(time.time())), secrets.token_hex(16)
         sig = sign(secret, "\n".join(("v1",ts,nonce,hash_body(body.encode()))))
         headers = {"X-Tingfeng-Key-Id":"hook_demo","X-Tingfeng-Request-Id":"batch1",
