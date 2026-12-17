@@ -10,12 +10,12 @@
 
 1. 在商户后台创建指定链的应用，配置事件、API 来源 IP、回调地址和两套密钥。请求 OpenAPI 用应用 API 密钥，接收 Webhook 用该应用的回调密钥。
 2. 签名请求 `GET /api/v1/app`，记录 `data.app.id`、`chain`、`event_codes`。一个应用对应一条链；同一 EVM 地址要同时监控 ETH 和 BSC，分别使用两个应用。
-3. 调用 `POST /api/v1/addresses`，保存返回的 `monitor_` 编号和字符串 `rule_version`。默认从当前链头生效。创建地址不会主动触发历史交易回放。
+3. 调用 `POST /api/v1/addresses`，保存返回的 `monitor_` 编号。默认从当前链头生效。创建地址不会主动触发历史交易回放。
 4. 接收批次时先验签，再逐项处理 `notifications`，按 `notification_id` 去重。持久保存接收结果后返回成功。一次 HTTP 可以包含多条通知。
 
 ## 2. 签名请求
 
-每个请求都带下列四个头，各出现一次。GET 的正文为空字节串。POST、PATCH、DELETE 使用 `Content-Type: application/json`，DELETE 同样有正文。
+每个请求都带下列四个头，各出现一次。GET 和无正文 DELETE 按零字节正文签名，可省略 `Content-Type`。POST、PATCH 以及带正文的 DELETE 使用 `Content-Type: application/json`。
 
 | 请求头 | 值 |
 |---|---|
@@ -61,8 +61,8 @@ print(call("GET", "/api/v1/app"))
 | GET /api/v1/addresses         | 查询串 `limit`、`after_id` 均可选                              | 200，`items: Monitor[]`、`next_after_id: string或null` |
 | POST /api/v1/addresses        | JSON，必填 `address`，其余见下表               | 201，`monitor` 对象                                    |
 | GET /api/v1/addresses/{id}    | 路径 `id`                                                 | 200，`monitor` 对象                                    |
-| PATCH /api/v1/addresses/{id}  | 路径 `id`；正文必填 `rule_version` 和至少一个变更字段 | 200，更新后的 `monitor`                                  |
-| DELETE /api/v1/addresses/{id} | 路径 `id`；正文只含 `rule_version`         | 200，`monitor: {id, deleted: true, rule_version}`    |
+| PATCH /api/v1/addresses/{id}  | 路径 `id`；至少一个变更字段，`rule_version` 可选 | 200，更新后的 `monitor`                                  |
+| DELETE /api/v1/addresses/{id} | 路径 `id`；默认无正文，可选传 `rule_version`         | 200，`monitor: {id, deleted: true, rule_version}`    |
 
 调用 `GET /api/v1/events` 查询本应用所在链、平台当前启用且应用已选的事件码。
 
@@ -130,19 +130,18 @@ print(call("GET", "/api/v1/app"))
 
 ### 修改、暂停和恢复
 
-**为什么有 `rule_version`？** 它是这条地址的设置版本号，以字符串返回，创建时不用传。假设你打开第 `"3"` 版，另一人先保存到了第 `"4"` 版，你再用 `"3"` 提交会收到 409，避免覆盖对方的修改。
+直接调用 HTTP 和使用 SDK 均可省略 `rule_version`。更新时只传要改的字段，无需先查详情。以下示例暂停地址。
 
-| 调用方式 | 修改或删除时怎么做 |
-|---|---|
-| SDK | 可以省略版本，SDK 会在提交前自动查询。若要防止覆盖打开页面之后的修改，请传入打开时的版本 |
-| 直接调用 HTTP | 从 `GET /api/v1/addresses/{id}` 的 `data.monitor.rule_version` 取值，随请求提交 |
+```http
+PATCH /api/v1/addresses/{id}
+Content-Type: application/json
 
-
-请求 `PATCH /api/v1/addresses/{id}`。直接调用 HTTP 时，从地址详情读取最新的字符串 `rule_version`，再传至少一个变更字段。下例取消到期限制并恢复跟随应用的事件选择。
-
-```json
-{"rule_version":"2","expires_at":null,"event_codes":null}
+{"own_state":"paused"}
 ```
+
+示例省略签名头，实际请求仍需签名。恢复请传 `{"own_state":"active"}`。取消到期限制并恢复跟随应用的事件选择可传 `{"expires_at":null,"event_codes":null}`。
+
+**何时需要版本号？** 服务端在事务内读取当前版本，成功修改或删除后递增。省略版本时，并发修改不同字段可分别保留，同一字段以后提交成功的值为准。若希望在他人改过后阻止提交，请使用打开编辑页时的 `data.monitor.rule_version`，例如 `{"rule_version":"3","own_state":"paused"}`。版本必须是正整数字符串，不能用 `null` 代替省略。版本不匹配返回 409，先重新读取并核对。
 
 - 省略的字段保留原值。修改最低金额不会重置交易类型。更换事件时会移除已取消事件对应的原币门槛。
 - 暂停传 `"own_state":"paused"`，恢复传 `"own_state":"active"`。恢复时受地址名额限制。
@@ -150,7 +149,13 @@ print(call("GET", "/api/v1/app"))
 
 ### 删除地址
 
-请求 `DELETE /api/v1/addresses/{id}`，正文示例为 `{"rule_version":"3"}`。同应用删除后不能重新创建相同地址，日后还需要监听请使用暂停。
+只需地址业务编号，默认不发送正文。请求仍需四个签名头。
+
+```http
+DELETE /api/v1/addresses/{id}
+```
+
+无正文时签名中的正文 SHA-256 为 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`。不要用 `{}`、空格或换行代替零字节。若只允许删除指定版本，则发送 JSON 正文 `{"rule_version":"3"}` 并按实际字节签名。成功返回 `data.monitor.deleted=true` 和新版本。重复删除返回 404。同应用删除后不能重新创建相同地址，日后还需要监听请使用暂停。
 
 ### 兼容旧请求
 
@@ -160,7 +165,7 @@ print(call("GET", "/api/v1/app"))
 
 `app` 包含 `id, name, chain, config_version, remaining_count, quota_mode, quota_version, event_codes, event_options`。版本和剩余次数以字符串返回；剩余次数可为负。
 
-`monitor` 包含地址编号 `id`、归属 `app_id/merchant_id`、`chain/network`、规范化地址 `normalized_address`、程序地址 `program_address`、展示地址 `display_address`、上述规则与状态字段，以及创建、更新时间。客户界面优先用 `display_address`；修改时取当前 `rule_version`。
+`monitor` 包含地址编号 `id`、归属 `app_id/merchant_id`、`chain/network`、规范化地址 `normalized_address`、程序地址 `program_address`、展示地址 `display_address`、上述规则与状态字段，以及创建、更新时间。客户界面优先用 `display_address`；需要防止覆盖时保留 `rule_version`。
 
 第一页请求 `/api/v1/addresses?limit=25`。默认 25、范围 1–100，按业务编号升序。将 `next_after_id` 原样作为下一页的 `after_id`，为 null 时结束。未传游标从第一页开始。列表排除已删除记录。
 

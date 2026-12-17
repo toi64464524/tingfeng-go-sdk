@@ -139,22 +139,6 @@ func (c *Client) monitor(ctx context.Context, method, id string, data Data) (Dat
 	if !validID.MatchString(id) {
 		return nil, errors.New("编号无效")
 	}
-	if _, supplied := data["rule_version"]; method != "GET" && !supplied {
-		detail, err := c.Address(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		monitor, _ := detail["monitor"].(Data)
-		version, _ := monitor["rule_version"].(string)
-		if version == "" {
-			return nil, errors.New("缺少地址规则版本")
-		}
-		body := Data{"rule_version": version}
-		for k, v := range data {
-			body[k] = v
-		}
-		data = body
-	}
 	return c.request(ctx, method, "addresses/"+id, data)
 }
 func (c *Client) Address(ctx context.Context, id string) (Data, error) {

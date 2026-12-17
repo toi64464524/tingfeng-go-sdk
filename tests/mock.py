@@ -31,10 +31,8 @@ steps = [
     ("GET", "addresses?limit=25", None, 200, {"items":[], "next_after_id":"monitor_A"}),
     ("GET", "addresses?limit=25&after_id=monitor_A", None, 200, {"items":[], "next_after_id":None}),
     ("POST", "addresses", {"address":address}, 201, {"monitor":{"id":"monitor_X","rule_version":"1"}}),
-    ("GET", "addresses/monitor_X", None, 200, {"monitor":{"rule_version":"3"}}),
-    ("PATCH", "addresses/monitor_X", {"rule_version":"3","expires_at":1893456000,"min_income_usd":"1","transaction_types":["normal"]}, 200, {"monitor":{"rule_version":"4"}}),
-    ("GET", "addresses/monitor_X", None, 200, {"monitor":{"rule_version":"4"}}),
-    ("DELETE", "addresses/monitor_X", {"rule_version":"4"}, 200, {"monitor":{"deleted":True}}),
+    ("PATCH", "addresses/monitor_X", {"expires_at":1893456000,"min_income_usd":"1","transaction_types":["normal"]}, 200, {"monitor":{"rule_version":"4"}}),
+    ("DELETE", "addresses/monitor_X", None, 200, {"monitor":{"deleted":True}}),
     ("POST", "addresses", create, 201, {"monitor":{"id":"monitor_B","rule_version":"1"}}),
     ("GET", "addresses/monitor_B", None, 200, {"monitor":{"id":"monitor_B","rule_version":"1"}}),
     ("PATCH", "addresses/monitor_B", update, 200, {"monitor":{"id":"monitor_B","rule_version":"2"}}),
@@ -89,4 +87,4 @@ if __name__ == "__main__":
         subprocess.run(sys.argv[1:], env=env, check=True, timeout=150)
         server.shutdown()
         assert not steps
-        print("PASS: 14 signed requests, valid webhook and tampered body")
+        print("PASS: 12 signed requests, valid webhook and tampered body")
