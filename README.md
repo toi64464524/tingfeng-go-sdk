@@ -2,16 +2,16 @@
 
 适用 OpenAPI v1，SDK 版本 v1.0.0。用于商户服务端管理一个应用的监控地址、接收 Webhook。首次接入先运行只读示例，看到本应用的 `app_` 编号后再添加地址。
 
-[在线接口手册](API.md) · [六链事件字典](API.md#5-六链完整事件码) · [交易类型筛选](#按交易类型筛选)
+[在线接口手册](API.md) · [六链事件字典](API.md#5-六链完整事件码) · [交易类型筛选](API.md#只接收指定的收款)
 
 ## 1. 接入准备
 
 Go 1.21+，仅使用标准库。在业务项目的 Go 模块目录执行以下命令。
 
-以下命令固定到支持交易类型筛选的源码提交。旧版同名标签 `v1.0.0` 不包含本次更新。
+以下命令固定到支持仅传地址创建、自动读取规则版本的源码提交。旧版同名标签 `v1.0.0` 不包含本次更新。
 
 ```bash
-go get github.com/toi64464524/tingfeng-go-sdk@e24c5392f2ff0d0737fe7203d12761ff6371f3f0
+go get github.com/toi64464524/tingfeng-go-sdk@0c3454a48f6b30b4c8158e018d844795ece0609c
 ```
 
 在 Go 文件中使用 `import tf "github.com/toi64464524/tingfeng-go-sdk"`。
@@ -77,51 +77,30 @@ func main(){
 `UpdateAddress` | `PATCH /api/v1/addresses/{id}` | 传编号及修改对象，返回新版本 `monitor`
 `DeleteAddress` | `DELETE /api/v1/addresses/{id}` | 传编号及删除对象，返回 `monitor` 删除结果
 
-## 4. 新增、分页、暂停与删除
+## 4. 添加地址
 
-下面是**会写入并删除地址**的流程示例，只在专用测试应用中使用。以下函数接收客户端、上下文和两个字符串参数。 使用前先填所选链的真实测试地址，并选择生效高度。SDK 不查询链头。仅需长期监控时，在创建成功后保存 `monitor.id` 和 `rule_version`，省略暂停和删除部分。
+将示例中的地址变量设为对应链的主网地址，使用上文初始化的客户端。下面的调用会创建一条真实监控。
 
 ```go
-func example(ctx context.Context, client *tf.Client, address, height string) error {
-    if _, err := client.Events(ctx); err != nil { return err }
-    page, err := client.Addresses(ctx, 25, "")
-    if err != nil { return err }
-    if next, ok := page["next_after_id"].(string); ok && next != "" {
-        if _, err := client.Addresses(ctx, 25, next); err != nil { return err }
-    }
-    basis := tf.Data{"height": height}
-    created, err := client.CreateAddress(ctx, tf.Data{"address": address, "effective_basis": basis, "custom_reference": "客户-42"})
-    if err != nil { return err }
-    key := created["monitor"].(tf.Data)["id"].(string)
-    detail, err := client.Address(ctx, key)
-    if err != nil { return err }
-    paused, err := client.UpdateAddress(ctx, key, tf.Data{
-        "rule_version": detail["monitor"].(tf.Data)["rule_version"],
-        "own_state": "paused", "effective_basis": basis,
-    })
-    if err != nil { return err }
-    _, err = client.DeleteAddress(ctx, key, tf.Data{
-        "rule_version": paused["monitor"].(tf.Data)["rule_version"], "effective_basis": basis,
-    })
-    return err
-}
+result, err := client.AddAddress(ctx, address)
+if err != nil { return err }
 ```
 
-- 列表续页时将上一页 `next_after_id` 原样传入，直到值为 null。不要传内部数字主键。
-- 新增必填 `address` 和 `effective_basis`。BTC、TRON、TON 请使用主网地址，SOL 使用解码为 32 字节的 Base58 公钥。ETH/BSC 使用 0x 加 40 位十六进制，混合大小写需符合 EIP-55。
-- 所有写操作均需 `effective_basis`，只含 `height`。它是非负十进制字符串，除 0 外不可有前导零。SOL 使用槽位，TON 使用主链高度。修改时高度不能倒退。新增不会自动回放历史交易。
-- `rule_mode` 默认 `inherit`，继承应用事件。指定 `custom` 时传入 `event_codes` 及 `event_options`。例如 ETH 应用已开启 USDT 转入时，可以在创建参数中加入以下字段，金额门槛按最小单位传字符串。
+默认从当前链头开始，跟随应用事件，永不过期。保存返回的监控编号。若要限制事件、交易类型或金额，可改传创建对象，见 [完整示例](API.md#只接收指定的收款)。 Go 使用 `CreateAddress(ctx, tf.Data{...})` 传创建对象。
 
-```json
-{
-  "rule_mode": "custom",
-  "event_codes": ["ethereum.usdt.income"],
-  "event_options": {"ethereum.usdt.income": {"min_amount_units": "1000000"}}
-}
+`expires_at` 传未来的 Unix 秒级整数，如 `1893456000`。创建时不传、传 `null` 或空字符串均为永久。修改时省略保留原值，传空取消到期时间。
+
+### 可选操作：暂停
+
+仅需停止监听时执行下面的代码。恢复时将 `paused` 改成 `active`。
+
+```go
+id := result["monitor"].(tf.Data)["id"].(string)
+_, err = client.UpdateAddress(ctx, id, tf.Data{"own_state":"paused"})
+if err != nil { return err }
 ```
 
-- `custom_reference` 可传不超过 512 字符的业务标记。到期时间 `expires_at` 使用未来 UTC 毫秒时间，如 `2030-01-01T00:00:00.000Z`，传 null 清除。
-- 修改需要最新字符串 `rule_version` 和至少一个变更字段。暂停用 `own_state=paused`，恢复用 `active`。删除只带版本和生效高度。当前同应用删除后不能重新添加同一地址，需要恢复时请使用暂停。
+修改、删除时未提供 `rule_version`，SDK 会先查询详情。显式传版本不会额外查询。冲突返回 409，不会自动重试。删除后不能在同一应用重新添加相同地址。分页查询时将上一页的 `next_after_id` 原样传入下一次请求，为 null 时结束。
 
 ## 5. 接收 Webhook
 
@@ -148,7 +127,7 @@ _ = batch // 按 notification_id 入库去重
 401 | 应用与商户状态、出口 IP 白名单、API 密钥是否匹配、服务器时钟
 404 | 地址编号和所属应用是否一致，地址是否已删除
 409 | 地址重复、地址名额不足或版本冲突。版本冲突时先查详情
-422 | 核对地址校验码、所属链、生效高度字符串、事件和版本
+422 | 核对地址校验码、所属链、秒级到期时间、事件和版本
 429 | 降低请求频率，重试时重新调用 SDK 生成新签名
 5xx | 保存错误时间及状态码，稍后核实写入结果。不要记录密钥
 
@@ -162,36 +141,12 @@ python tests/mock.py go test -count=1 ./...
 
 看到 `PASS` 即通过。覆盖七个接口、第二页游标、404、随机 nonce、原始正文签名、Webhook 正常及篡改验证。更多事件对象和签名样例见 [接口手册](API.md)。
 
-## 按交易类型筛选
+## 收款门槛与回调估值
 
-商户后台先在应用的事件设置中勾选允许的交易类型和事件。OpenAPI 管理地址规则，不能借此放宽应用限制。继承应用时省略 `event_codes` 和 `event_options`。
+只有能估值的收款严格低于门槛时才过滤，等于门槛仍通知。转出、授权、冻结、NFT 和资源操作不受该金额限制。地址过期后停止接收所有新事件。
 
-创建或更新地址时，使用 `rule_mode: custom`，传入完整的 `event_codes` 和生效高度，更新时还需当前 `rule_version`。以下代码在已有请求参数中设置只收普通交易，保留其他事件参数。其中 options 是已有的可写事件参数映射。
+验签后读取 `notifications[].event.amount_usd`。金额为十进制字符串，最多 36 位小数。报价每分钟刷新，中断时沿用上次有效价格。无报价或不适用时为 `null`，历史通知可能缺少字段。首次无报价时保留通知。入账以原币最小单位为准。
 
-```go
-options["transaction_types"] = []string{tf.TransactionNormal}
-data["event_options"] = options
-```
-
-仅收内部交易时改用 `tf.TransactionInternal`。两种都收可省略该字段，或同时传两个值。不要传空数组或 `mixed`。
-
-验签后逐条读取 `notifications[].transaction_type`。同笔 TON 交易可同时有普通 NFT 转移或上架拍卖和内部 GRAM 转账，只选普通交易仍能收到已订阅的 NFT 事件。按 `notification_id` 去重。详见 [接口手册](API.md)。
-
-## 地址有效期、最低收款与回调美元估值
-
-过期时间与最低收款金额仅在地址设置。下例继承应用的事件选择，对该地址单独启用 0.10 USD 收款门槛，并在指定时间停止监控。创建时请补充地址和生效高度，修改时带上当前规则版本和生效高度。
-
-~~~json
-{
-  "rule_mode": "inherit",
-  "expires_at": "2030-01-01T00:00:00.000Z",
-  "event_options": {"min_income_usd": "0.10"}
-}
-~~~
-
-- `expires_at` 使用未来 UTC 毫秒时间，传 `null` 清除有效期。创建时省略表示长期监控。
-- `event_options.min_income_usd` 使用非负十进制字符串，整数最多 12 位，小数最多 8 位。创建时省略或设为 `"0"` 表示不限。修改时省略整个 `event_options` 保留原门槛。传入该对象会替换选项，请一并提交要保留的条件。
-- 自定义事件用 `custom`，同时提供 `event_codes`，美元门槛与 `transaction_types` 并列放入 `event_options`。只有可估值的收款严格低于门槛时才过滤。等于门槛仍通知。转出、授权、冻结、NFT 和资源操作不受美元门槛影响。过期后该地址停止接收所有新事件。
-- 验签通过后逐条读取 `notifications[].event.amount_usd`，例如 `"0.123456"`。这是交易原币数量乘以匹配时美元单价，使用十进制字符串，最多 36 位小数。Core 每分钟刷新，行情中断时沿用最后有效报价。无报价或不适用时为 `null`，历史通知可能缺少字段。首次无估值时保留通知。估值仅供筛选和展示，入账以原币最小单位为准。
+每条通知的 `transaction_type` 表示普通交易或内部交易。同一笔 TON 交易可同时包含普通 NFT 转移、上架拍卖和内部 GRAM 转账。按 `notification_id` 去重。
 
 完整调用与验签断言见 [client_test.go](client_test.go)。
