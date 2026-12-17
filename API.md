@@ -1,19 +1,35 @@
 # 听风 OpenAPI 与 Webhook 接入手册
 
-**适用版本** v1.0.0 · 正式入口为 `https://tingfeng-api.te-dd.com`。示例中写入、修改和删除地址的请求会改变应用配置。以下路径相对于该域名，所有请求均使用 HTTPS。本文面向商户服务端。
+**v1.0.0**　服务地址 `https://tingfeng-api.te-dd.com`
 
-[快速接入](#1-从获取密钥到收到第一条通知) · [签名](#2-签名请求) · [接口参数](#3-七个已实现接口) · [回调验签](#4-webhook-批次通知和链上事件) · [事件字典](#5-六链完整事件码) · [错误与重试](#6-错误与重试)
+[快速接入](#1-快速接入) · [请求签名](#2-请求签名) · [接口参数](#3-接口参数) · [Webhook 验签](#4-webhook-验签与处理) · [事件字典](#5-六链完整事件码) · [错误与重试](#6-错误与重试)
+
+使用 SDK 时，直接按对应语言的 README 安装并发起第一次请求。自行发送 HTTP 请求时，请先阅读第 2 节。
 
 **选择 SDK**　[PHP](https://github.com/toi64464524/tingfeng-php-sdk#readme) · [Go](https://github.com/toi64464524/tingfeng-go-sdk#readme) · [Python](https://github.com/toi64464524/tingfeng-py-sdk#readme) · [Node.js](https://github.com/toi64464524/tingfeng-nodejs-sdk#readme)
 
-## 1. 从获取密钥到收到第一条通知
+## 1. 快速接入
 
-1. 在商户后台创建指定链的应用，配置事件、API 来源 IP、回调地址和两套密钥。请求 OpenAPI 用应用 API 密钥，接收 Webhook 用该应用的回调密钥。
-2. 签名请求 `GET /api/v1/app`，记录 `data.app.id`、`chain`、`event_codes`。一个应用对应一条链；同一 EVM 地址要同时监控 ETH 和 BSC，分别使用两个应用。
-3. 调用 `POST /api/v1/addresses`，保存返回的 `monitor_` 编号。默认从当前链头生效。创建地址不会主动触发历史交易回放。
-4. 接收批次时先验签，再逐项处理 `notifications`，按 `notification_id` 去重。持久保存接收结果后返回成功。一次 HTTP 可以包含多条通知。
+在商户中心创建应用，选择链和事件，填写服务器出口 IP 白名单及 HTTPS 回调地址。一个应用对应一条链。同一地址要同时监听 ETH 和 BSC，请分别使用两个应用。
 
-## 2. 签名请求
+| 使用场景 | 使用哪组凭证 | 用途 |
+|---|---|---|
+| 商户请求听风 | OpenAPI Key ID 和 Secret | 查询应用、添加和管理地址 |
+| 听风向商户发送通知 | Webhook Key ID 和 Secret | 在接收端核验通知来源 |
+
+Secret 只保存在服务端，不要放进请求头、前端代码或日志。
+
+1. **验证连接**　调用 `GET /api/v1/app`，确认 `data.app.id` 和 `data.app.chain` 对应目标应用。
+2. **添加地址**　调用 `POST /api/v1/addresses`。以下是 ETH 应用的最小请求正文，请替换成实际地址。
+
+```json
+{"address":"0x1111111111111111111111111111111111111111"}
+```
+
+3. **保存编号**　收到 HTTP 201 后，保存 `data.monitor.id`。修改、暂停和删除都使用这个 `monitor_` 编号。
+4. **接收通知**　从当前链头开始监听。收到回调后先验签，遍历 `notifications`，按 `app_id` 和 `notification_id` 去重。整批可靠保存后返回 HTTP 204。
+
+## 2. 请求签名
 
 每个请求都带下列四个头，各出现一次。GET 和无正文 DELETE 按零字节正文签名，可省略 `Content-Type`。POST、PATCH 以及带正文的 DELETE 使用 `Content-Type: application/json`。
 
@@ -24,15 +40,58 @@
 | X-Tingfeng-Nonce | 每次请求重新生成的随机串，16–128 位，允许字母、数字、下划线、连字符 |
 | X-Tingfeng-Signature | HMAC-SHA256 小写十六进制，64 位 |
 
-以下 Python 示例可直接查询自己的应用。环境变量由调用方填写。签名串使用 LF 连接七段，末尾无换行。路径包括实际编码后的查询串，参数顺序、百分号编码和正文的每个字节都参与签名。
+### 生成 X-Tingfeng-Signature
+
+1. 计算实际发送的正文的 SHA-256，转成小写十六进制。JSON 只序列化一次，签名和发送使用同一份字节。
+2. 按下列顺序用 LF（`\n`）连接七行，最后一行末尾不加换行。路径从 `/api/v1/` 开始，保留查询串的原始顺序和编码，不含协议和域名。
+3. 使用 OpenAPI Secret 对签名原文计算 HMAC-SHA256。将 64 位小写十六进制结果直接写入 `X-Tingfeng-Signature`，不加前缀。
+
+```text
+TINGFENG-API-V1
+<Key ID>
+<Unix 秒级时间戳>
+<Nonce>
+<大写 HTTP 方法>
+<路径和查询串>
+<正文 SHA-256>
+```
+
+### GET 和无正文 DELETE
+
+**没有正文就对空字符串（0 字节）计算 SHA-256。** 七行仍然完整保留。下面是删除地址的签名原文示例，实际请求请替换编号、时间戳和随机串。
+
+```text
+TINGFENG-API-V1
+api_demo
+1797500000
+abcdef1234567890
+DELETE
+/api/v1/addresses/monitor_demo
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+```
+
+最后一行是固定的空正文摘要。请求头仍要填写**对全部七行计算出的 HMAC**。发送 `{}`、`null`、空格或换行都会改变摘要。
+
+**本地核对**　使用上面的七行原文和示例密钥 `demo-only`，应算出以下请求头。示例仅用于本地比对。
+
+```http
+X-Tingfeng-Key-Id: api_demo
+X-Tingfeng-Timestamp: 1797500000
+X-Tingfeng-Nonce: abcdef1234567890
+X-Tingfeng-Signature: f9735743114adcb3408426ec34200406d6f28e9739d761fe118462602c6c2ce7
+```
+
+### Python 示例 · 查询当前应用
+
+设置环境变量 `TF_API_KEY_ID` 和 `TF_API_SECRET` 后运行。以下示例只查询应用，不修改地址。
 
 ```python
 import hashlib, hmac, json, os, secrets, time
 from urllib.request import Request, urlopen
 
 def call(method, target, data=None):
-    key = os.environ["TINGFENG_API_KEY_ID"]
-    secret = os.environ["TINGFENG_API_SECRET"].encode()
+    key = os.environ["TF_API_KEY_ID"]
+    secret = os.environ["TF_API_SECRET"].encode()
     body = b"" if data is None else json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
     ts, nonce = str(int(time.time())), secrets.token_hex(16)
     text = "\n".join(["TINGFENG-API-V1", key, ts, nonce, method, target, hashlib.sha256(body).hexdigest()])
@@ -40,7 +99,7 @@ def call(method, target, data=None):
                "X-Tingfeng-Signature": hmac.new(secret, text.encode(), hashlib.sha256).hexdigest()}
     if data is not None:
         headers["Content-Type"] = "application/json"
-    req = Request(os.environ["TINGFENG_BASE_URL"].rstrip("/") + target,
+    req = Request("https://tingfeng-api.te-dd.com" + target,
                   data=None if data is None else body, headers=headers, method=method)
     with urlopen(req, timeout=15) as response:
         return json.load(response)["data"]
@@ -48,9 +107,9 @@ def call(method, target, data=None):
 print(call("GET", "/api/v1/app"))
 ```
 
-测试部署当前允许时钟偏差 300 秒，每个来源 IP 每 60 秒最多 100 次鉴权尝试，正文上限 1,048,576 字节。上线环境按实际配置。首次联调还需确认出口 IP 已放行、凭证有效、商户和应用均已启用。重试请求应重新生成时间、nonce 和签名。
+每次重试都要重新生成时间戳、随机串和签名。写请求超时时，先查询当前状态，确认是否已经生效。
 
-## 3. 七个已实现接口
+## 3. 接口参数
 
 请求路径中的 `{id}` 一律用该应用返回的地址业务编号。应用身份由密钥确定。成功响应统一包在 `data` 中，下表列出该对象的内容。
 
@@ -114,6 +173,14 @@ print(call("GET", "/api/v1/app"))
 
 **应用决定监听上限。** 保存时，选择的事件或交易类型超出应用范围会返回 422。生效范围取应用和地址的交集。跟随应用的地址会自动纳入新增事件。自选地址只会恢复原先选过且应用重新开放的事件。应用关闭转出后，已有地址也不会再匹配新的转出，即使地址原来选过转出。已入队的通知可能仍会送达。
 
+### 收款门槛与回调估值
+
+只有能估值的收款严格低于门槛时才过滤，等于门槛仍通知。转出、授权、冻结、NFT 和资源操作不受该金额限制。地址过期后停止接收所有新事件。
+
+验签后读取 `notifications[].event.amount_usd`。金额为十进制字符串，最多 36 位小数。报价每分钟刷新，中断时沿用上次有效价格。无报价或不适用时为 `null`。首次无报价时保留通知。入账以原币最小单位为准。
+
+每条通知的 `transaction_type` 表示普通交易或内部交易。同一笔 TON 交易可同时包含普通 NFT 转移、上架拍卖和内部 GRAM 转账。按 `notification_id` 去重。
+
 ### 地址设置与实际监听范围
 
 创建、修改、查询详情返回的 `data.monitor` 与列表的 `data.items[]` 都会显示以下字段。
@@ -143,7 +210,7 @@ Content-Type: application/json
 
 **何时需要版本号？** 服务端在事务内读取当前版本，成功修改或删除后递增。省略版本时，并发修改不同字段可分别保留，同一字段以后提交成功的值为准。若希望在他人改过后阻止提交，请使用打开编辑页时的 `data.monitor.rule_version`，例如 `{"rule_version":"3","own_state":"paused"}`。版本必须是正整数字符串，不能用 `null` 代替省略。版本不匹配返回 409，先重新读取并核对。
 
-- 省略的字段保留原值。修改最低金额不会重置交易类型。更换事件时会移除已取消事件对应的原币门槛。
+- 省略的字段保留原值。修改最低金额不会重置交易类型。
 - 暂停传 `"own_state":"paused"`，恢复传 `"own_state":"active"`。恢复时受地址名额限制。
 - 遇到版本冲突请重新读取、核对后再决定，SDK 不会自动覆盖。传 `"transaction_types": null` 恢复跟随应用的交易类型，保留最低收款金额。
 
@@ -157,10 +224,6 @@ DELETE /api/v1/addresses/{id}
 
 无正文时签名中的正文 SHA-256 为 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`。不要用 `{}`、空格或换行代替零字节。若只允许删除指定版本，则发送 JSON 正文 `{"rule_version":"3"}` 并按实际字节签名。成功返回 `data.monitor.deleted=true` 和新版本。重复删除返回 404。同应用删除后不能重新创建相同地址，日后还需要监听请使用暂停。
 
-### 兼容旧请求
-
-旧版日期字符串和嵌套筛选请求仍可提交。新接入请使用顶层字段，不要混用两种写法。旧客户端传入的高度会被忽略。
-
 ### 查询与翻页
 
 `app` 包含 `id, name, chain, config_version, remaining_count, quota_mode, quota_version, event_codes, transaction_types`。版本和剩余次数以字符串返回；剩余次数可为负。
@@ -169,11 +232,21 @@ DELETE /api/v1/addresses/{id}
 
 第一页请求 `/api/v1/addresses?limit=25`。默认 25、范围 1–100，按业务编号升序。将 `next_after_id` 原样作为下一页的 `after_id`，为 null 时结束。未传游标从第一页开始。列表排除已删除记录。
 
-## 4. Webhook 批次、通知和链上事件
+## 4. Webhook 验签与处理
 
-回调使用 HTTP POST。正文最外层含 `schema_version`（整数 1）、`app_id`、`request_id` 和 `notifications[]`。先按回调密钥验证原始字节，再解析 JSON。签名头与客户端调用的算法输入不同：
+回调以 HTTP POST 发送。使用 SDK 时调用对应语言的验签方法。自行验签时，请保留收到的原始正文，验签前不要重新序列化 JSON。
+
+| 检查项 | 商户请求 OpenAPI | 接收 Webhook |
+|---|---|---|
+| 密钥 | OpenAPI Secret | Webhook Secret |
+| 签名原文 | 第 2 节的七行 | `v1`、时间戳、Nonce、正文 SHA-256 共四行，用 LF 连接 |
+| 签名头 | 64 位小写十六进制 | `v1=` 加 64 位小写十六进制 |
+
+以下函数只校验签名。`raw_body` 和 `webhook_secret` 均为字节串，`headers` 为请求头。缺少必要请求头时应拒绝请求。
 
 ```python
+import hashlib, hmac
+
 def verify_callback(headers, raw_body, webhook_secret):
     ts = headers["X-Tingfeng-Timestamp"]
     nonce = headers["X-Tingfeng-Nonce"]
@@ -182,18 +255,24 @@ def verify_callback(headers, raw_body, webhook_secret):
     return hmac.compare_digest(expected, headers["X-Tingfeng-Signature"])
 ```
 
-接收端用 `X-Tingfeng-Key-Id` 选回调密钥，并校验该密钥对应的 `app_id`、时间窗口及 `X-Tingfeng-Request-Id` 与正文一致。上例仅计算签名。业务去重可在同一事务内对 `(app_id, notification_id)` 建唯一约束并保存事件，持久化成功后返回 2xx。相同事件重投也应返回成功。不要用交易哈希去重：一笔兑换可产生多笔转移、授权或资源消费。
+### 接收与去重
+
+1. 按 `X-Tingfeng-Key-Id` 查找 Webhook 密钥，检查时间戳是否在允许窗口内并验签。失败时拒绝请求，勿执行业务操作。
+2. 验签通过后解析 JSON。根对象含 `schema_version`（整数 1）、`app_id`、`request_id` 和 `notifications` 数组。确认应用归属正确，且 `request_id` 与 `X-Tingfeng-Request-Id` 一致。
+3. 遍历每条通知，使用 `(app_id, notification_id)` 作为唯一键。写入通知与业务变更应在同一事务内完成。**不要只按交易哈希去重**，一笔兑换可能同时产生转入、转出和授权。
+4. 整批已保存或已进入持久队列后返回 HTTP 204。重复通知跳过处理并返回成功。暂时无法保存时返回 5xx。
+
+### 通知字段
 
 | notifications[] 字段              | 含义                                                         |
 | ------------------------------- | ---------------------------------------------------------- |
 | notification_id                 | 本条通知的幂等标识                                                  |
 | monitor_id / matched_address    | 命中的监控编号和地址                                                 |
-| transaction_type | `normal` 普通交易，`internal` 内部交易。逐条通知判断，历史通知可能缺少此字段。 |
+| transaction_type | `normal` 普通交易，`internal` 内部交易。逐条通知判断。 |
 | event_code / match_role         | 精确事件类型和匹配角色，例如 `bsc.usdt.approval_received`、`spender`      |
 | direction                       | `incoming`、`outgoing` 或 null；授权方向读 event_code 和 match_role |
 | rule_version / custom_reference | 命中时的地址规则版本和客户自定义标识                                         |
 | created_at / event              | 通知生成时间与链上事件对象。计算链上到接收的时差应使用 event.block_time               |
-|                                 |                                                            |
 
 同笔交易中的每个操作单独分类。BTC 直接转账归为普通交易。ETH、BSC 和 TRON 根据内部调用轨迹或代币日志合约与入口合约的差异识别内部操作。Solana 根据内部指令识别。TON Fragment 匿名号码和匿名用户名的 NFT 转入、转出、上架拍卖属于普通交易。随附的 GRAM 资金转移、退款和手续费如产生通知，属于内部交易。普通钱包转账和文字备注不会仅因使用 TON 内部消息就归为内部交易。分类依据可用的链上数据，无法还原完整的合约调用关系。该字段不影响去重和计费。
 
@@ -205,7 +284,7 @@ TON 新增监控时，`display_address` 和 `matched_address` 保留提交时的
 | network / chain | `mainnet` 和链代码 |
 | block_height / block_hash / block_time | 高度字符串、块哈希与链上时间 |
 | from_address / to_address | 字符串或 null，含义取决于事件。如 BTC 多输入交易可能没有单一对方地址 |
-| amount_usd | 折算美元金额，十进制字符串或 null，历史通知可能缺失 |
+| amount_usd | 折算美元金额，十进制字符串或 null |
 | amount_units / decimals / asset_code | 最小单位整数字符串、小数位数、资产代码；不适用时字段可为空。用十进制运算，例如 `"24900500000"`、6 表示 24,900.5 |
 | event_data | 对应事件的扩展对象。依事件类型解析，容许增加字段 |
 
@@ -224,10 +303,49 @@ TON 新增监控时，`display_address` 和 `matched_address` 保留提交时的
 | TON 原生币及 Jetton | 原生币事件码使用 gram，展示币为 TON。原生币可含 bounced、logical_time；USDT 可含 jetton_master、jetton_wallet、query_id、logical_time |
 | TON Fragment | 收藏品的接收、转出或开始拍卖。event_data 含 collection_address、nft_item_address、nft_index、name、quantity、query_id、logical_time；拍卖含 action=auction_start。用 NFT 地址或索引标识物品 |
 
-以下是 BSC 接受授权的单条通知示意（标识和地址缩写），位于批次的 notifications 数组中。
+### Webhook 完整批次示例
+
+以下批次含一条 BSC 接受授权通知，标识和地址已简写。`amount_units` 为 `"0"` 表示本次授权额度为零，仍需按授权事件处理。
 
 ```json
-{"notification_id":"<通知标识>","monitor_id":"monitor_<业务编号>","matched_address":"<被授权地址>","match_role":"spender","event_code":"bsc.usdt.approval_received","direction":null,"custom_reference":"customer-42","rule_version":"1","created_at":"2026-12-11T00:00:01.000Z","event":{"event_id":"<事件标识>","network":"mainnet","chain":"bsc","transaction_id":"<交易哈希>","event_index":"log:7","block_height":"12345678","block_hash":"<块哈希>","block_time":"2026-12-11T00:00:00.000Z","from_address":"<授权方>","to_address":"<被授权地址>","amount_units":"0","decimals":18,"asset_code":"bsc.usdt","event_data":{"contract":"<代币合约>"}}}
+{
+  "schema_version": 1,
+  "app_id": "app_demo",
+  "request_id": "request_demo",
+  "notifications": [
+    {
+      "notification_id": "<通知标识>",
+      "monitor_id": "monitor_<业务编号>",
+      "matched_address": "<被授权地址>",
+      "match_role": "spender",
+      "event_code": "bsc.usdt.approval_received",
+      "direction": null,
+      "custom_reference": "customer-42",
+      "rule_version": "1",
+      "created_at": "2026-12-11T00:00:01.000Z",
+      "event": {
+        "event_id": "<事件标识>",
+        "network": "mainnet",
+        "chain": "bsc",
+        "transaction_id": "<交易哈希>",
+        "event_index": "log:7",
+        "block_height": "12345678",
+        "block_hash": "<块哈希>",
+        "block_time": "2026-12-11T00:00:00.000Z",
+        "from_address": "<授权方>",
+        "to_address": "<被授权地址>",
+        "amount_units": "0",
+        "decimals": 18,
+        "asset_code": "bsc.usdt",
+        "event_data": {
+          "contract": "<代币合约>"
+        },
+        "amount_usd": null
+      },
+      "transaction_type": "normal"
+    }
+  ]
+}
 ```
 
 ### 事件扩展对象示例
@@ -246,7 +364,9 @@ TON 新增监控时，`display_address` 和 `matched_address` 保留提交时的
 
 ## 5. 六链完整事件码
 
-下表列出实现目录。平台开关和应用选择共同决定实际可订阅范围；金额精度以该笔回调为准。
+[BTC](#bitcoin) · [ETH](#ethereum) · [TRON](#tron) · [SOL](#solana) · [BSC](#bsc) · [TON](#ton)
+
+平台开关和应用选择共同决定实际可订阅范围；金额精度以该笔回调为准。
 
 ### bitcoin
 
@@ -344,7 +464,7 @@ TON 新增监控时，`display_address` 和 `matched_address` 保留提交时的
 
 ## 6. 错误与重试
 
-失败返回 HTTP 状态码及 {"message":"原因"}。按状态码处理，避免依赖中文文案。
+失败返回 HTTP 状态码及 `{"message":"原因"}`。按状态码处理，避免依赖中文文案。
 
 | HTTP      | 应对方式                                              |
 | --------- | ------------------------------------------------- |
@@ -355,12 +475,4 @@ TON 新增监控时，`display_address` 和 `matched_address` 保留提交时的
 | 429       | 降低同一出口 IP 的请求频率，退避后用新 nonce 签名                    |
 | 503       | 服务暂不可用。稍后重试；对结果未知的写请求先查询当前状态                      |
 
-本版本没有按交易哈希拉取历史通知的公开接口。需要追踪一笔回调时，请同时保留 app_id、monitor_id、request_id、notification_id 和 transaction_id。
-
-## 收款门槛与回调估值
-
-只有能估值的收款严格低于门槛时才过滤，等于门槛仍通知。转出、授权、冻结、NFT 和资源操作不受该金额限制。地址过期后停止接收所有新事件。
-
-验签后读取 `notifications[].event.amount_usd`。金额为十进制字符串，最多 36 位小数。报价每分钟刷新，中断时沿用上次有效价格。无报价或不适用时为 `null`，历史通知可能缺少字段。首次无报价时保留通知。入账以原币最小单位为准。
-
-每条通知的 `transaction_type` 表示普通交易或内部交易。同一笔 TON 交易可同时包含普通 NFT 转移、上架拍卖和内部 GRAM 转账。按 `notification_id` 去重。
+需要追踪一笔回调时，请同时保留 app_id、monitor_id、request_id、notification_id 和 transaction_id。
