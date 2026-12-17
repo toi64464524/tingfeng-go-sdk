@@ -27,7 +27,7 @@ func flow(ctx context.Context, client *tf.Client, address, height string) error 
 	basis := tf.Data{"height": height}
 	created, err := client.CreateAddress(ctx, tf.Data{"address": address, "effective_basis": basis, "custom_reference": "客户-42",
 		"rule_mode": "custom", "event_codes": []string{"ethereum.usdt.income"},
-		"event_options": tf.Data{"transaction_types": []string{tf.TransactionNormal}},
+		"event_options": tf.Data{tf.MinIncomeUSD: "0.10", "transaction_types": []string{tf.TransactionNormal}},
 	})
 	if err != nil {
 		return err
@@ -39,7 +39,8 @@ func flow(ctx context.Context, client *tf.Client, address, height string) error 
 	}
 	paused, err := client.UpdateAddress(ctx, key, tf.Data{
 		"rule_version": detail["monitor"].(tf.Data)["rule_version"],
-		"own_state":    "paused", "effective_basis": basis,
+		"rule_mode":    "inherit", "expires_at": "2030-01-01T00:00:00.000Z", "event_options": tf.Data{tf.MinIncomeUSD: "0.25"},
+		"own_state": "paused", "effective_basis": basis,
 	})
 	if err != nil {
 		return err
@@ -82,6 +83,9 @@ func TestContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	events := batch["notifications"].([]any)
+	if events[0].(tf.Data)["event"].(tf.Data)[tf.AmountUSD] != "0.123456789123456789" || events[1].(tf.Data)["event"].(tf.Data)[tf.AmountUSD] != nil {
+		t.Fatal("美元金额精度或空值错误")
+	}
 	if events[0].(tf.Data)["transaction_type"] != tf.TransactionNormal || events[1].(tf.Data)["transaction_type"] != tf.TransactionInternal {
 		t.Fatal("逐条交易类型不匹配")
 	}

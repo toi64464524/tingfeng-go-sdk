@@ -72,10 +72,11 @@ print(call("GET", "/api/v1/app"))
 | ---------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | address          | string，最多 128 字节 | 创建必填；地址和链不能原地修改。ETH/BSC 用 0x 加 40 位十六进制，Solana 用解码为 32 字节的 Base58 地址。BTC 用主网地址；TRON 推荐 Base58，TON 可用主网友好格式或原始工作链与哈希格式                                |
 | effective_basis  | object           | 三种写操作均必填，只含 `height`。值为非负十进制**字符串**，除 0 外无前导零。更新时不能低于地址现有生效高度。Solana 按槽位                                                                             |
-| rule_mode        | string           | `inherit`（创建默认）继承应用规则；`custom` 自选事件。继承模式省略 `event_codes` 和 `event_options` 或传 null                                                                   |
+| rule_mode        | string           | `inherit`（创建默认）继承应用规则；`custom` 自选事件。继承时不传事件码，可单独设置最低收款美元金额                                                                   |
 | event_codes      | string[]         | 自定义模式提供确切事件码数组，不可重复，必须属于本应用当前可选范围。空数组表示没有选中事件                                                                                                        |
+| event_options.min_income_usd | string | 地址最低收款美元金额，例如 "0.10"，默认不限 |
 | event_options.transaction_types | string[] | 自定义规则可选。非空且不可重复，只接受 `normal`、`internal`，省略则不额外限制类型。应用与地址取交集，先筛类型再匹配事件。 |
-| event_options    | object           | 以选中的完整事件码为键，例如 `{"ethereum.usdt.income":{"min_amount_units":"1000000"}}`。金额门槛按最小单位，以非负十进制字符串传递，最多 78 位。地址门槛不能低于应用门槛。冻结、权限变化、资源消费和 Fragment 收藏事件使用空选项 |
+| event_options    | object           | 以选中的完整事件码为键，例如 `{"ethereum.usdt.income":{"min_amount_units":"1000000"}}`。金额门槛按最小单位，以非负十进制字符串传递，最多 78 位。仅地址转入可设置金额门槛。冻结、权限变化、资源消费和 Fragment 收藏事件使用空选项 |
 | rule_version     | string           | 修改、删除必填。从最新详情读取，首次通常为 `"1"`。版本冲突重新读取后再决定是否提交                                                                                                         |
 | own_state        | string           | 仅 PATCH。暂停用 `paused`，恢复用 `active`。需要日后恢复时使用暂停                                                                                                        |
 | custom_reference | string 或 null    | 可选，最多 512 字符，用于关联商户自己的客户或订单；在回调通知中返回                                                                                                                 |
@@ -140,6 +141,7 @@ TON 新增监控时，`display_address` 和 `matched_address` 保留提交时的
 | network / chain | `mainnet` 和链代码 |
 | block_height / block_hash / block_time | 高度字符串、块哈希与链上时间 |
 | from_address / to_address | 字符串或 null，含义取决于事件。如 BTC 多输入交易可能没有单一对方地址 |
+| amount_usd | 折算美元金额，十进制字符串或 null，历史通知可能缺失 |
 | amount_units / decimals / asset_code | 最小单位整数字符串、小数位数、资产代码；不适用时字段可为空。用十进制运算，例如 `"24900500000"`、6 表示 24,900.5 |
 | event_data | 对应事件的扩展对象。依事件类型解析，容许增加字段 |
 
@@ -290,3 +292,21 @@ TON 新增监控时，`display_address` 和 `matched_address` 保留提交时的
 | 503       | 服务暂不可用。稍后重试；对结果未知的写请求先查询当前状态                      |
 
 本版本没有按交易哈希拉取历史通知的公开接口。需要追踪一笔回调时，请同时保留 app_id、monitor_id、request_id、notification_id 和 transaction_id。
+
+## 地址有效期、最低收款与回调美元估值
+
+过期时间与最低收款金额仅在地址设置。下例继承应用的事件选择，对该地址单独启用 0.10 USD 收款门槛，并在指定时间停止监控。创建时请补充地址和生效高度，修改时带上当前规则版本和生效高度。
+
+~~~json
+{
+  "rule_mode": "inherit",
+  "expires_at": "2030-01-01T00:00:00.000Z",
+  "event_options": {"min_income_usd": "0.10"}
+}
+~~~
+
+- `expires_at` 使用未来 UTC 毫秒时间，传 `null` 清除有效期。创建时省略表示长期监控。
+- `event_options.min_income_usd` 使用非负十进制字符串，整数最多 12 位，小数最多 8 位。创建时省略或设为 `"0"` 表示不限。修改时省略整个 `event_options` 保留原门槛。传入该对象会替换选项，请一并提交要保留的条件。
+- 自定义事件用 `custom`，同时提供 `event_codes`，美元门槛与 `transaction_types` 并列放入 `event_options`。只有可估值的收款严格低于门槛时才过滤。等于门槛仍通知。转出、授权、冻结、NFT 和资源操作不受美元门槛影响。过期后该地址停止接收所有新事件。
+- 验签通过后逐条读取 `notifications[].event.amount_usd`，例如 `"0.123456"`。这是交易原币数量乘以匹配时美元单价，使用十进制字符串，最多 36 位小数。Core 每分钟刷新，行情中断时沿用最后有效报价。无报价或不适用时为 `null`，历史通知可能缺少字段。首次无估值时保留通知。估值仅供筛选和展示，入账以原币最小单位为准。
+
