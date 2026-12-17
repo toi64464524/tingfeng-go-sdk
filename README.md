@@ -11,7 +11,7 @@ Go 1.21+，仅使用标准库。在业务项目的 Go 模块目录执行以下�
 以下命令固定到支持仅传地址创建、省略规则版本和无正文删除的源码提交。旧版同名标签 `v1.0.0` 不包含本次更新。
 
 ```bash
-go get github.com/toi64464524/tingfeng-go-sdk@8cde7b20fda7dbf9b309a39811606732b624b3cd
+go get github.com/toi64464524/tingfeng-go-sdk@cd0686b2b9f48a0796e4606c253788ff4ad9e25f
 ```
 
 在 Go 文件中使用 `import tf "github.com/toi64464524/tingfeng-go-sdk"`。
@@ -86,7 +86,7 @@ result, err := client.AddAddress(ctx, address)
 if err != nil { return err }
 ```
 
-默认从当前链头开始，永不过期。`event_codes` 和 `event_options` 都可省略，默认跟随应用事件，金额不限，监听应用允许的所有交易类型。保存返回的监控编号。若要限制事件、交易类型或金额，可改传创建对象，见 [完整示例](API.md#只接收指定的收款)。 Go 使用 `CreateAddress(ctx, tf.Data{...})` 传创建对象。
+默认从当前链头开始，永不过期。`event_codes`、`transaction_types` 和 `min_income_usd` 都是可选的顶层字段，默认跟随应用事件，金额不限，监听应用允许的所有交易类型。保存返回的监控编号。若要限制事件、交易类型或金额，可改传创建对象，见 [完整示例](API.md#只接收指定的收款)。 Go 使用 `CreateAddress(ctx, tf.Data{...})` 传创建对象。
 
 `expires_at` 传未来的 Unix 秒级整数，如 `1893456000`。创建时不传、传 `null` 或空字符串均为永久。修改时省略保留原值，传空取消到期时间。
 
