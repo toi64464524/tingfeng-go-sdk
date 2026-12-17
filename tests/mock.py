@@ -30,6 +30,8 @@ steps = [
     ("GET", "events", None, 200, {"implemented_enabled_event_codes":["ethereum.usdt.income"]}),
     ("GET", "addresses?limit=25", None, 200, {"items":[], "next_after_id":"monitor_A"}),
     ("GET", "addresses?limit=25&after_id=monitor_A", None, 200, {"items":[], "next_after_id":None}),
+    ("POST", "addresses/batch", {"action":"query","items":[{"id":"monitor_A"},{"id":"monitor_B"}]}, 200,
+     {"succeeded":1,"failed":1,"results":[{"index":0,"status":200,"monitor":{"id":"monitor_A"}},{"index":1,"status":404,"message":"监控地址不存在"}]}),
     ("POST", "addresses", {"address":address}, 201, {"monitor":{"id":"monitor_X","rule_version":"1"}}),
     ("PATCH", "addresses/monitor_X", {"expires_at":1893456000,"min_income_usd":"1","transaction_types":["normal"]}, 200, {"monitor":{"rule_version":"4"}}),
     ("DELETE", "addresses/monitor_X", None, 200, {"monitor":{"deleted":True}}),
@@ -87,4 +89,4 @@ if __name__ == "__main__":
         subprocess.run(sys.argv[1:], env=env, check=True, timeout=150)
         server.shutdown()
         assert not steps
-        print("PASS: 12 signed requests, valid webhook and tampered body")
+        print("PASS: 13 signed requests, valid webhook and tampered body")

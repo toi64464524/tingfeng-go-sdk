@@ -2,7 +2,7 @@
 
 **v1.0.0**　服务地址 `https://tingfeng-api.te-dd.com`
 
-[快速接入](#1-快速接入) · [请求签名](#2-请求签名) · [接口参数](#3-接口参数) · [Webhook 验签](#4-webhook-验签与处理) · [事件字典](#5-六链完整事件码) · [错误与重试](#6-错误与重试)
+[快速接入](#1-快速接入) · [请求签名](#2-请求签名) · [接口参数](#3-接口参数) · [批量操作](#批量操作) · [Webhook 验签](#4-webhook-验签与处理) · [事件字典](#5-六链完整事件码) · [错误与重试](#6-错误与重试)
 
 使用 SDK 时，直接按对应语言的 README 安装并发起第一次请求。自行发送 HTTP 请求时，请先阅读第 2 节。
 
@@ -122,6 +122,7 @@ print(call("GET", "/api/v1/app"))
 | GET /api/v1/addresses/{id}    | 路径 `id`                                                 | 200，`monitor` 对象                                    |
 | PATCH /api/v1/addresses/{id}  | 路径 `id`；至少一个变更字段，`rule_version` 可选 | 200，更新后的 `monitor`                                  |
 | DELETE /api/v1/addresses/{id} | 路径 `id`；默认无正文，可选传 `rule_version`         | 200，`monitor: {id, deleted: true, rule_version}`    |
+| POST /api/v1/addresses/batch | `action` 和 `items` | 200，逐项结果，见[批量操作](#批量操作) |
 
 调用 `GET /api/v1/events` 查询本应用所在链、平台当前启用且应用已选的事件码。
 
@@ -231,6 +232,70 @@ DELETE /api/v1/addresses/{id}
 `monitor` 包含地址编号 `id`、归属 `app_id/merchant_id`、`chain/network`、规范化地址 `normalized_address`、程序地址 `program_address`、展示地址 `display_address`、上述规则与状态字段，以及创建、更新时间。客户界面优先用 `display_address`；需要防止覆盖时保留 `rule_version`。
 
 第一页请求 `/api/v1/addresses?limit=25`。默认 25、范围 1–100，按业务编号升序。将 `next_after_id` 原样作为下一页的 `after_id`，为 null 时结束。未传游标从第一页开始。列表排除已删除记录。
+
+### 批量操作
+
+`POST /api/v1/addresses/batch` · `Content-Type: application/json`
+
+同一个应用每次提交 **1–50 项**，整份 JSON 只签名一次。每批只选一个 `action`。同批按输入顺序独立执行，前面成功的项目不会因后面失败而撤销。
+
+| action | 每个 items 元素 | 说明 |
+|---|---|---|
+| `create` | `{"address":"链上地址"}` | 可选字段与单条添加相同 |
+| `update` | `{"id":"monitor_A","min_income_usd":"1"}` | 编号和至少一个修改字段。暂停、恢复也用此操作 |
+| `query` | `{"id":"monitor_A"}` | 按地址编号查询详情 |
+| `delete` | `{"id":"monitor_A"}` | 删除不可恢复。批量删除用 POST，必须发送正文 |
+
+修改和删除均可为每一项单独传 `rule_version`。`id` 使用创建后保存的 `monitor_` 编号。以下请求示例各自独立。
+
+**添加两个地址**
+
+```json
+{
+  "action": "create",
+  "items": [
+    {"address": "0x1111111111111111111111111111111111111111"},
+    {"address": "0x2222222222222222222222222222222222222222", "min_income_usd": "5"}
+  ]
+}
+```
+
+**暂停第一个地址，恢复第二个地址**
+
+```json
+{"action":"update","items":[{"id":"monitor_A","own_state":"paused"},{"id":"monitor_B","own_state":"active"}]}
+```
+
+**查询两个地址**
+
+```json
+{"action":"query","items":[{"id":"monitor_A"},{"id":"monitor_B"}]}
+```
+
+**删除两个地址**
+
+```json
+{"action":"delete","items":[{"id":"monitor_A"},{"id":"monitor_B"}]}
+```
+
+**部分成功的删除响应**
+
+```json
+{
+  "data": {
+    "succeeded": 1,
+    "failed": 1,
+    "results": [
+      {"index": 0, "status": 200, "monitor": {"id": "monitor_A", "deleted": true, "rule_version": "2"}},
+      {"index": 1, "status": 404, "message": "监控地址不存在"}
+    ]
+  }
+}
+```
+
+- **HTTP 200 只代表批次已处理。** 检查 `data.failed` 和每项 `status`，用从 0 开始的 `index` 对应原输入。创建成功为 201，其他成功为 200，结果在 `monitor` 中。失败项包含 `message`。
+- 只收集失败的原始项，查明原因后重新签名提交。上例应先核对 `monitor_B` 是否已删除，无需再删除 `monitor_A`。
+- 验签失败、操作名无效或项数越界时，整批被拒绝。遇到超时或 503，先查询状态再重试。
 
 ## 4. Webhook 验签与处理
 
@@ -366,101 +431,101 @@ TON 新增监控时，`display_address` 和 `matched_address` 保留提交时的
 
 [BTC](#bitcoin) · [ETH](#ethereum) · [TRON](#tron) · [SOL](#solana) · [BSC](#bsc) · [TON](#ton)
 
-平台开关和应用选择共同决定实际可订阅范围；金额精度以该笔回调为准。
+下表提供 64 个事件码的 73 份独立回调样例。点击最后一列查看完整 JSON，均为模拟数据。平台开关和应用选择共同决定实际可订阅范围；金额精度以该笔回调为准。
 
 ### bitcoin
 
-| 事件代码 | 通知含义 |
-|---|---|
-| `bitcoin.btc.income` | BTC转入 |
-| `bitcoin.btc.expense` | BTC转出 |
+| 事件代码 | 通知含义 | 完整回调示例 |
+|---|---|---|
+| `bitcoin.btc.income` | BTC转入 | [查看 JSON](webhooks/bitcoin.md#bitcoin-btc-income) |
+| `bitcoin.btc.expense` | BTC转出 | [查看 JSON](webhooks/bitcoin.md#bitcoin-btc-expense) |
 
 ### ethereum
 
-| 事件代码 | 通知含义 |
-|---|---|
-| `ethereum.eth.income` | ETH转入 |
-| `ethereum.eth.expense` | ETH转出 |
-| `ethereum.usdt.approval` | USDT发起授权 |
-| `ethereum.usdt.approval_received` | USDT接受授权 |
-| `ethereum.usdt.freeze` | USDT权限 |
-| `ethereum.usdt.income` | USDT转入 |
-| `ethereum.usdt.expense` | USDT转出 |
-| `ethereum.usdc.approval` | USDC发起授权 |
-| `ethereum.usdc.approval_received` | USDC接受授权 |
-| `ethereum.usdc.freeze` | USDC权限 |
-| `ethereum.usdc.income` | USDC转入 |
-| `ethereum.usdc.expense` | USDC转出 |
+| 事件代码 | 通知含义 | 完整回调示例 |
+|---|---|---|
+| `ethereum.eth.income` | ETH转入 | [查看 JSON](webhooks/ethereum.md#ethereum-eth-income) |
+| `ethereum.eth.expense` | ETH转出 | [查看 JSON](webhooks/ethereum.md#ethereum-eth-expense) |
+| `ethereum.usdt.approval` | USDT发起授权 | [查看 JSON](webhooks/ethereum.md#ethereum-usdt-approval) |
+| `ethereum.usdt.approval_received` | USDT接受授权 | [查看 JSON](webhooks/ethereum.md#ethereum-usdt-approval_received) |
+| `ethereum.usdt.freeze` | USDT冻结／解冻 | [冻结](webhooks/ethereum.md#ethereum-usdt-freeze-lock) · [解冻](webhooks/ethereum.md#ethereum-usdt-freeze-unlock) |
+| `ethereum.usdt.income` | USDT转入 | [查看 JSON](webhooks/ethereum.md#ethereum-usdt-income) |
+| `ethereum.usdt.expense` | USDT转出 | [查看 JSON](webhooks/ethereum.md#ethereum-usdt-expense) |
+| `ethereum.usdc.approval` | USDC发起授权 | [查看 JSON](webhooks/ethereum.md#ethereum-usdc-approval) |
+| `ethereum.usdc.approval_received` | USDC接受授权 | [查看 JSON](webhooks/ethereum.md#ethereum-usdc-approval_received) |
+| `ethereum.usdc.freeze` | USDC冻结／解冻 | [冻结](webhooks/ethereum.md#ethereum-usdc-freeze-lock) · [解冻](webhooks/ethereum.md#ethereum-usdc-freeze-unlock) |
+| `ethereum.usdc.income` | USDC转入 | [查看 JSON](webhooks/ethereum.md#ethereum-usdc-income) |
+| `ethereum.usdc.expense` | USDC转出 | [查看 JSON](webhooks/ethereum.md#ethereum-usdc-expense) |
 
 ### tron
 
-| 事件代码                          | 通知含义     |
-| ----------------------------- | -------- |
-| `tron.account.activate`       | 账户激活     |
-| `tron.permission.update`      | 权限变化     |
-| `tron.resource.delegate`      | 资源代理     |
-| `tron.resource.reclaim`       | 资源回收     |
-| `tron.resource.consume`       | 资源消费     |
-| `tron.staking.stake`          | TRX质押    |
-| `tron.staking.unstake`        | TRX解押    |
-| `tron.staking.withdraw`       | TRX提取    |
-| `tron.trx.income`             | TRX转入    |
-| `tron.trx.expense`            | TRX转出    |
-| `tron.usdt.approval`          | USDT发起授权 |
-| `tron.usdt.approval_received` | USDT接受授权 |
-| `tron.usdt.freeze`            | USDT权限   |
-| `tron.usdt.income`            | USDT转入   |
-| `tron.usdt.expense`           | USDT转出   |
-| `tron.usdd.income`            | USDD转入   |
-| `tron.usdd.expense`           | USDD转出   |
+| 事件代码 | 通知含义 | 完整回调示例 |
+|---|---|---|
+| `tron.account.activate` | 账户激活 | [查看 JSON](webhooks/tron.md#tron-account-activate) |
+| `tron.permission.update` | 权限变化 | [查看 JSON](webhooks/tron.md#tron-permission-update) |
+| `tron.resource.delegate` | 资源代理 | [委托方](webhooks/tron.md#tron-resource-delegate-owner) · [接收方](webhooks/tron.md#tron-resource-delegate-receiver) |
+| `tron.resource.reclaim` | 资源回收 | [委托方](webhooks/tron.md#tron-resource-reclaim-owner) · [接收方](webhooks/tron.md#tron-resource-reclaim-receiver) |
+| `tron.resource.consume` | 资源消费 | [带宽](webhooks/tron.md#tron-resource-consume-bandwidth) · [能量](webhooks/tron.md#tron-resource-consume-energy) |
+| `tron.staking.stake` | TRX质押 | [查看 JSON](webhooks/tron.md#tron-staking-stake) |
+| `tron.staking.unstake` | TRX解押 | [查看 JSON](webhooks/tron.md#tron-staking-unstake) |
+| `tron.staking.withdraw` | TRX提取 | [查看 JSON](webhooks/tron.md#tron-staking-withdraw) |
+| `tron.trx.income` | TRX转入 | [查看 JSON](webhooks/tron.md#tron-trx-income) |
+| `tron.trx.expense` | TRX转出 | [查看 JSON](webhooks/tron.md#tron-trx-expense) |
+| `tron.usdt.approval` | USDT发起授权 | [查看 JSON](webhooks/tron.md#tron-usdt-approval) |
+| `tron.usdt.approval_received` | USDT接受授权 | [查看 JSON](webhooks/tron.md#tron-usdt-approval_received) |
+| `tron.usdt.freeze` | USDT冻结／解冻 | [冻结](webhooks/tron.md#tron-usdt-freeze-lock) · [解冻](webhooks/tron.md#tron-usdt-freeze-unlock) |
+| `tron.usdt.income` | USDT转入 | [查看 JSON](webhooks/tron.md#tron-usdt-income) |
+| `tron.usdt.expense` | USDT转出 | [查看 JSON](webhooks/tron.md#tron-usdt-expense) |
+| `tron.usdd.income` | USDD转入 | [查看 JSON](webhooks/tron.md#tron-usdd-income) |
+| `tron.usdd.expense` | USDD转出 | [查看 JSON](webhooks/tron.md#tron-usdd-expense) |
 
 ### solana
 
-| 事件代码                            | 通知含义     |
-| ------------------------------- | -------- |
-| `solana.sol.income`             | SOL转入    |
-| `solana.sol.expense`            | SOL转出    |
-| `solana.usdt.approval`          | USDT发起授权 |
-| `solana.usdt.approval_received` | USDT接受授权 |
-| `solana.usdt.freeze`            | USDT权限   |
-| `solana.usdt.income`            | USDT转入   |
-| `solana.usdt.expense`           | USDT转出   |
-| `solana.usdc.approval`          | USDC发起授权 |
-| `solana.usdc.approval_received` | USDC接受授权 |
-| `solana.usdc.freeze`            | USDC权限   |
-| `solana.usdc.income`            | USDC转入   |
-| `solana.usdc.expense`           | USDC转出   |
+| 事件代码 | 通知含义 | 完整回调示例 |
+|---|---|---|
+| `solana.sol.income` | SOL转入 | [查看 JSON](webhooks/solana.md#solana-sol-income) |
+| `solana.sol.expense` | SOL转出 | [查看 JSON](webhooks/solana.md#solana-sol-expense) |
+| `solana.usdt.approval` | USDT发起授权 | [查看 JSON](webhooks/solana.md#solana-usdt-approval) |
+| `solana.usdt.approval_received` | USDT接受授权 | [查看 JSON](webhooks/solana.md#solana-usdt-approval_received) |
+| `solana.usdt.freeze` | USDT冻结／解冻 | [冻结](webhooks/solana.md#solana-usdt-freeze-lock) · [解冻](webhooks/solana.md#solana-usdt-freeze-unlock) |
+| `solana.usdt.income` | USDT转入 | [查看 JSON](webhooks/solana.md#solana-usdt-income) |
+| `solana.usdt.expense` | USDT转出 | [查看 JSON](webhooks/solana.md#solana-usdt-expense) |
+| `solana.usdc.approval` | USDC发起授权 | [查看 JSON](webhooks/solana.md#solana-usdc-approval) |
+| `solana.usdc.approval_received` | USDC接受授权 | [查看 JSON](webhooks/solana.md#solana-usdc-approval_received) |
+| `solana.usdc.freeze` | USDC冻结／解冻 | [冻结](webhooks/solana.md#solana-usdc-freeze-lock) · [解冻](webhooks/solana.md#solana-usdc-freeze-unlock) |
+| `solana.usdc.income` | USDC转入 | [查看 JSON](webhooks/solana.md#solana-usdc-income) |
+| `solana.usdc.expense` | USDC转出 | [查看 JSON](webhooks/solana.md#solana-usdc-expense) |
 
 ### bsc
 
-| 事件代码 | 通知含义 |
-|---|---|
-| `bsc.bnb.income` | BNB转入 |
-| `bsc.bnb.expense` | BNB转出 |
-| `bsc.usdt.approval` | USDT发起授权 |
-| `bsc.usdt.approval_received` | USDT接受授权 |
-| `bsc.usdt.income` | USDT转入 |
-| `bsc.usdt.expense` | USDT转出 |
-| `bsc.usdc.approval` | USDC发起授权 |
-| `bsc.usdc.approval_received` | USDC接受授权 |
-| `bsc.usdc.income` | USDC转入 |
-| `bsc.usdc.expense` | USDC转出 |
+| 事件代码 | 通知含义 | 完整回调示例 |
+|---|---|---|
+| `bsc.bnb.income` | BNB转入 | [查看 JSON](webhooks/bsc.md#bsc-bnb-income) |
+| `bsc.bnb.expense` | BNB转出 | [查看 JSON](webhooks/bsc.md#bsc-bnb-expense) |
+| `bsc.usdt.approval` | USDT发起授权 | [查看 JSON](webhooks/bsc.md#bsc-usdt-approval) |
+| `bsc.usdt.approval_received` | USDT接受授权 | [查看 JSON](webhooks/bsc.md#bsc-usdt-approval_received) |
+| `bsc.usdt.income` | USDT转入 | [查看 JSON](webhooks/bsc.md#bsc-usdt-income) |
+| `bsc.usdt.expense` | USDT转出 | [查看 JSON](webhooks/bsc.md#bsc-usdt-expense) |
+| `bsc.usdc.approval` | USDC发起授权 | [查看 JSON](webhooks/bsc.md#bsc-usdc-approval) |
+| `bsc.usdc.approval_received` | USDC接受授权 | [查看 JSON](webhooks/bsc.md#bsc-usdc-approval_received) |
+| `bsc.usdc.income` | USDC转入 | [查看 JSON](webhooks/bsc.md#bsc-usdc-income) |
+| `bsc.usdc.expense` | USDC转出 | [查看 JSON](webhooks/bsc.md#bsc-usdc-expense) |
 
 ### ton
 
-| 事件代码                                   | 通知含义        |
-| -------------------------------------- | ----------- |
-| `ton.gram.income`                      | GRAM（TON）转入 |
-| `ton.gram.expense`                     | GRAM（TON）转出 |
-| `ton.usdt.freeze`                      | USDT权限      |
-| `ton.usdt.income`                      | USDT转入      |
-| `ton.usdt.expense`                     | USDT转出      |
-| `ton.anonymous_phone.income`           | 匿名手机号转入     |
-| `ton.anonymous_phone.expense`          | 匿名手机号转出     |
-| `ton.anonymous_phone.auction_start`    | 匿名手机号开始上架拍卖 |
-| `ton.anonymous_username.income`        | 匿名用户名转入     |
-| `ton.anonymous_username.expense`       | 匿名用户名转出     |
-| `ton.anonymous_username.auction_start` | 匿名用户名开始上架拍卖 |
+| 事件代码 | 通知含义 | 完整回调示例 |
+|---|---|---|
+| `ton.gram.income` | GRAM（TON）转入 | [查看 JSON](webhooks/ton.md#ton-gram-income) |
+| `ton.gram.expense` | GRAM（TON）转出 | [查看 JSON](webhooks/ton.md#ton-gram-expense) |
+| `ton.usdt.freeze` | USDT冻结／解冻 | [冻结](webhooks/ton.md#ton-usdt-freeze-lock) · [解冻](webhooks/ton.md#ton-usdt-freeze-unlock) |
+| `ton.usdt.income` | USDT转入 | [查看 JSON](webhooks/ton.md#ton-usdt-income) |
+| `ton.usdt.expense` | USDT转出 | [查看 JSON](webhooks/ton.md#ton-usdt-expense) |
+| `ton.anonymous_phone.income` | 匿名手机号转入 | [查看 JSON](webhooks/ton.md#ton-anonymous_phone-income) |
+| `ton.anonymous_phone.expense` | 匿名手机号转出 | [查看 JSON](webhooks/ton.md#ton-anonymous_phone-expense) |
+| `ton.anonymous_phone.auction_start` | 匿名手机号开始上架拍卖 | [查看 JSON](webhooks/ton.md#ton-anonymous_phone-auction_start) |
+| `ton.anonymous_username.income` | 匿名用户名转入 | [查看 JSON](webhooks/ton.md#ton-anonymous_username-income) |
+| `ton.anonymous_username.expense` | 匿名用户名转出 | [查看 JSON](webhooks/ton.md#ton-anonymous_username-expense) |
+| `ton.anonymous_username.auction_start` | 匿名用户名开始上架拍卖 | [查看 JSON](webhooks/ton.md#ton-anonymous_username-auction_start) |
 
 ## 6. 错误与重试
 

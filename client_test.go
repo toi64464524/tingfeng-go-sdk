@@ -24,6 +24,10 @@ func flow(ctx context.Context, client *tf.Client, address string) error {
 			return err
 		}
 	}
+	result, batchErr := client.BatchAddresses(ctx, "query", []tf.Data{{"id": "monitor_A"}, {"id": "monitor_B"}})
+	if batchErr != nil || len(result["results"].([]any)) != 2 {
+		return errors.New("分项结果丢失")
+	}
 	if _, err := client.AddAddress(ctx, address); err != nil {
 		return err
 	}

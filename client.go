@@ -128,6 +128,11 @@ func (c *Client) Addresses(ctx context.Context, limit int, after string) (Data, 
 	return c.request(ctx, "GET", p, nil)
 }
 
+// BatchAddresses 按输入顺序返回各项结果，调用方需检查每项状态。
+func (c *Client) BatchAddresses(ctx context.Context, action string, items []Data) (Data, error) {
+	return c.request(ctx, "POST", "addresses/batch", Data{"action": action, "items": items})
+}
+
 // AddAddress 使用应用规则，从当前扫描高度开始监控。
 func (c *Client) AddAddress(ctx context.Context, address string) (Data, error) {
 	return c.CreateAddress(ctx, Data{"address": address})
