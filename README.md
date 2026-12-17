@@ -70,7 +70,7 @@ func main(){
 方法 | HTTP 路径 | 参数与成功结果
 ---|---|---
 `App` | `GET /api/v1/app` | 无参数，返回 `app`，含 `id`、`chain`、`remaining_count`、`event_codes` 等
-`Events` | `GET /api/v1/events` | 无参数，返回 `implemented_enabled_event_codes`。当前此接口仅返回 TRON 平台启用目录，六链应用实际选项请用 `app.event_codes`
+`Events` | `GET /api/v1/events` | 无参数，返回 `implemented_enabled_event_codes`。只返回本应用所在链已选且平台已启用的事件
 `Addresses` | `GET /api/v1/addresses` | `limit` 取 1–100，首页游标为空。返回 `items`、`next_after_id`
 `Address` | `GET /api/v1/addresses/{id}` | 传 `monitor_` 业务编号，返回 `monitor`
 `CreateAddress` | `POST /api/v1/addresses` | 传创建对象，201 返回 `monitor`
@@ -86,7 +86,7 @@ result, err := client.AddAddress(ctx, address)
 if err != nil { return err }
 ```
 
-默认从当前链头开始，跟随应用事件，永不过期。保存返回的监控编号。若要限制事件、交易类型或金额，可改传创建对象，见 [完整示例](API.md#只接收指定的收款)。 Go 使用 `CreateAddress(ctx, tf.Data{...})` 传创建对象。
+默认从当前链头开始，永不过期。`event_codes` 和 `event_options` 都可省略，默认跟随应用事件，金额不限，监听应用允许的所有交易类型。保存返回的监控编号。若要限制事件、交易类型或金额，可改传创建对象，见 [完整示例](API.md#只接收指定的收款)。 Go 使用 `CreateAddress(ctx, tf.Data{...})` 传创建对象。
 
 `expires_at` 传未来的 Unix 秒级整数，如 `1893456000`。创建时不传、传 `null` 或空字符串均为永久。修改时省略保留原值，传空取消到期时间。
 
@@ -100,7 +100,7 @@ _, err = client.UpdateAddress(ctx, id, tf.Data{"own_state":"paused"})
 if err != nil { return err }
 ```
 
-修改、删除时未提供 `rule_version`，SDK 会先查询详情。显式传版本不会额外查询。冲突返回 409，不会自动重试。删除后不能在同一应用重新添加相同地址。分页查询时将上一页的 `next_after_id` 原样传入下一次请求，为 null 时结束。
+`rule_version` 是地址设置的版本号，用于防止并发修改互相覆盖。修改、删除时未提供版本，SDK 会先查询详情。显式传版本不会额外查询。冲突返回 409，不会自动重试。删除后不能在同一应用重新添加相同地址。分页查询时将上一页的 `next_after_id` 原样传入下一次请求，为 null 时结束。
 
 ## 5. 接收 Webhook
 
