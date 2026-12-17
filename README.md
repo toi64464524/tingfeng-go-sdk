@@ -9,7 +9,7 @@
 Go 1.21+，仅使用标准库。在业务项目的 Go 模块目录执行以下命令。
 
 ```bash
-go get github.com/toi64464524/tingfeng-go-sdk@cd0686b2b9f48a0796e4606c253788ff4ad9e25f
+go get github.com/toi64464524/tingfeng-go-sdk@ef21ebcde19c53c179116801668a73d1b5cde76a
 ```
 
 在 Go 文件中使用 `import tf "github.com/toi64464524/tingfeng-go-sdk"`。
@@ -74,6 +74,21 @@ func main(){
 `CreateAddress` | `POST /api/v1/addresses` | 传创建对象，201 返回 `monitor`
 `UpdateAddress` | `PATCH /api/v1/addresses/{id}` | 传编号及修改对象，返回新版本 `monitor`
 `DeleteAddress` | `DELETE /api/v1/addresses/{id}` | 默认无正文，版本可选，返回 `monitor` 删除结果
+`BatchAddresses` | `POST /api/v1/addresses/batch` | 每批 1–50 项，按原顺序返回 `results`
+
+### 批量操作
+
+每批使用同一种操作。添加用 `create`，查询用 `query`，修改、暂停和恢复用 `update`，删除用 `delete`。以下示例仅查询，请替换成已保存的监控编号。
+
+```go
+batch, err := client.BatchAddresses(ctx, "query", []tf.Data{
+    {"id": "monitor_A"}, {"id": "monitor_B"},
+})
+if err != nil { panic(err) }
+fmt.Println(batch["results"])
+```
+
+HTTP 200 也可能有失败项。按 `index`（从 0 开始）对应输入，检查每项 `status`，只重试需要处理的失败项。[查看全部批量示例](API.md#批量操作) · [查看各事件的完整回调 JSON](API.md#5-六链完整事件码)
 
 ## 4. 添加地址
 
@@ -147,4 +162,4 @@ _ = batch // 按 notification_id 入库去重
 python tests/mock.py go test -count=1 ./...
 ```
 
-看到 `PASS` 即通过。覆盖七个接口、第二页游标、404、随机 nonce、原始正文签名、Webhook 正常及篡改验证。更多事件对象和签名样例见 [接口手册](API.md)。
+看到 `PASS` 即通过。覆盖八个接口、第二页游标、404、随机 nonce、原始正文签名、Webhook 正常及篡改验证。更多事件对象和签名样例见 [接口手册](API.md)。
