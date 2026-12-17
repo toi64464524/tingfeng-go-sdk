@@ -22,8 +22,8 @@ def sign(secret, text):
 address = "0x" + "1"*40
 create = {"address": address, "custom_reference": "客户-42"}
 create.update(event_codes=["ethereum.usdt.income"],
-              event_options={"min_income_usd":"0.10","transaction_types": ["normal"]})
-update = {"rule_mode":"inherit","expires_at":"2030-01-01T00:00:00.000Z","event_options":{"min_income_usd":"0.25"},"rule_version": "1", "own_state": "paused"}
+              min_income_usd="0.10", transaction_types=["normal"])
+update = {"rule_mode":"inherit","expires_at":"2030-01-01T00:00:00.000Z","min_income_usd":"0.25","rule_version": "1", "own_state": "paused"}
 delete = {"rule_version": "2"}
 steps = [
     ("GET", "app", None, 200, {"app":{"id":"app_demo","chain":"ethereum"}}),

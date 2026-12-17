@@ -95,7 +95,6 @@ print(call("GET", "/api/v1/app"))
 
 | 可选字段 | 怎么填 | 创建时省略 |
 |---|---|---|
-| `event_options` | 可选对象。可以只传金额或交易类型，详见下例 | 金额不限、应用允许的全部交易类型 |
 | `event_codes` | 从应用的 `event_codes` 选择，传不重复的字符串数组。空数组 `[]` 表示不监听任何事件 | 跟随应用 |
 | `transaction_types` | 普通交易 `["normal"]`、内部交易 `["internal"]` 或两者，不能重复或为空 | 不额外限制 |
 | `min_income_usd` | 非负十进制字符串，整数最多 12 位，小数最多 8 位。`"0"` 取消门槛 | 不限 |
@@ -107,11 +106,11 @@ print(call("GET", "/api/v1/app"))
 ```json
 {
   "address": "0x3333333333333333333333333333333333333333",
-  "event_options": {"min_income_usd": "1"}
+  "min_income_usd": "1"
 }
 ```
 
-`event_options` 里也可放 `"transaction_types": ["normal"]`。选择嵌套对象或顶层简写中的一种。修改时省略两个字段会保留原设置，传 `"event_options": {}` 清除地址的所有额外筛选条件。
+修改时只传要改变的字段。传 `{"transaction_types":null,"min_income_usd":"0"}` 恢复跟随应用的交易类型并取消美元门槛，原有事件选择不变。
 
 **应用决定监听上限。** 保存时，选择的事件或交易类型超出应用范围会返回 422。生效范围取应用和地址的交集。跟随应用的地址会自动纳入新增事件。自选地址只会恢复原先选过且应用重新开放的事件。应用关闭转出后，已有地址也不会再匹配新的转出，即使地址原来选过转出。已入队的通知可能仍会送达。
 
@@ -122,7 +121,8 @@ print(call("GET", "/api/v1/app"))
 | 字段 | 含义 |
 |---|---|
 | `event_codes` | 原来选的事件，`null` 表示跟随应用，`[]` 表示未选任何事件 |
-| `event_options.transaction_types` | 原来选的交易类型，未设置时跟随应用 |
+| `transaction_types` | 地址选定的交易类型，`null` 表示跟随应用 |
+| `min_income_usd` | 地址最低收款美元金额，字符串 `"0"` 表示不限 |
 | `effective_event_codes` | 按当前应用和地址规则取交集后的事件 |
 | `effective_transaction_types` | 按当前应用和地址规则取交集后的交易类型 |
 
@@ -159,11 +159,11 @@ DELETE /api/v1/addresses/{id}
 
 ### 兼容旧请求
 
-旧版 UTC 毫秒格式的日期字符串仍可用。旧的嵌套对象 `event_options` 仍按整组替换，不可和顶层金额或交易类型混传。需要原币最小单位门槛时，可随选中的转入事件提交 `{"event_options":{"ethereum.usdt.income":{"min_amount_units":"1000000"}}}`，最小单位是最多 78 位的非负整数字符串。旧客户端传入的高度会被忽略。
+旧版日期字符串和嵌套筛选请求仍可提交。新接入请使用顶层字段，不要混用两种写法。旧客户端传入的高度会被忽略。
 
 ### 查询与翻页
 
-`app` 包含 `id, name, chain, config_version, remaining_count, quota_mode, quota_version, event_codes, event_options`。版本和剩余次数以字符串返回；剩余次数可为负。
+`app` 包含 `id, name, chain, config_version, remaining_count, quota_mode, quota_version, event_codes, transaction_types`。版本和剩余次数以字符串返回；剩余次数可为负。
 
 `monitor` 包含地址编号 `id`、归属 `app_id/merchant_id`、`chain/network`、规范化地址 `normalized_address`、程序地址 `program_address`、展示地址 `display_address`、上述规则与状态字段，以及创建、更新时间。客户界面优先用 `display_address`；需要防止覆盖时保留 `rule_version`。
 

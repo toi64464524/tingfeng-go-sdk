@@ -35,7 +35,7 @@ func flow(ctx context.Context, client *tf.Client, address string) error {
 	}
 	created, err := client.CreateAddress(ctx, tf.Data{"address": address, "custom_reference": "客户-42",
 		"event_codes":   []string{"ethereum.usdt.income"},
-		"event_options": tf.Data{tf.MinIncomeUSD: "0.10", "transaction_types": []string{tf.TransactionNormal}},
+		tf.MinIncomeUSD: "0.10", "transaction_types": []string{tf.TransactionNormal},
 	})
 	if err != nil {
 		return err
@@ -47,7 +47,7 @@ func flow(ctx context.Context, client *tf.Client, address string) error {
 	}
 	paused, err := client.UpdateAddress(ctx, key, tf.Data{
 		"rule_version": detail["monitor"].(tf.Data)["rule_version"],
-		"rule_mode":    "inherit", "expires_at": "2030-01-01T00:00:00.000Z", "event_options": tf.Data{tf.MinIncomeUSD: "0.25"},
+		"rule_mode":    "inherit", "expires_at": "2030-01-01T00:00:00.000Z", tf.MinIncomeUSD: "0.25",
 		"own_state": "paused",
 	})
 	if err != nil {
