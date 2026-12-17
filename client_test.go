@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-func flow(ctx context.Context, client *tf.Client, address, height string) error {
+func flow(ctx context.Context, client *tf.Client, address string) error {
 	if _, err := client.Events(ctx); err != nil {
 		return err
 	}
@@ -24,9 +24,17 @@ func flow(ctx context.Context, client *tf.Client, address, height string) error 
 			return err
 		}
 	}
-	basis := tf.Data{"height": height}
-	created, err := client.CreateAddress(ctx, tf.Data{"address": address, "effective_basis": basis, "custom_reference": "客户-42",
-		"rule_mode": "custom", "event_codes": []string{"ethereum.usdt.income"},
+	if _, err := client.AddAddress(ctx, address); err != nil {
+		return err
+	}
+	if _, err := client.UpdateAddress(ctx, "monitor_X", tf.Data{"expires_at": 1893456000, "min_income_usd": "1", "transaction_types": []string{"normal"}}); err != nil {
+		return err
+	}
+	if _, err := client.DeleteAddress(ctx, "monitor_X", nil); err != nil {
+		return err
+	}
+	created, err := client.CreateAddress(ctx, tf.Data{"address": address, "custom_reference": "客户-42",
+		"event_codes":   []string{"ethereum.usdt.income"},
 		"event_options": tf.Data{tf.MinIncomeUSD: "0.10", "transaction_types": []string{tf.TransactionNormal}},
 	})
 	if err != nil {
@@ -40,13 +48,13 @@ func flow(ctx context.Context, client *tf.Client, address, height string) error 
 	paused, err := client.UpdateAddress(ctx, key, tf.Data{
 		"rule_version": detail["monitor"].(tf.Data)["rule_version"],
 		"rule_mode":    "inherit", "expires_at": "2030-01-01T00:00:00.000Z", "event_options": tf.Data{tf.MinIncomeUSD: "0.25"},
-		"own_state": "paused", "effective_basis": basis,
+		"own_state": "paused",
 	})
 	if err != nil {
 		return err
 	}
 	_, err = client.DeleteAddress(ctx, key, tf.Data{
-		"rule_version": paused["monitor"].(tf.Data)["rule_version"], "effective_basis": basis,
+		"rule_version": paused["monitor"].(tf.Data)["rule_version"],
 	})
 	return err
 }
@@ -62,7 +70,7 @@ func TestContract(t *testing.T) {
 	if _, err := client.App(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := flow(ctx, client, "0x1111111111111111111111111111111111111111", "12345"); err != nil {
+	if err := flow(ctx, client, "0x1111111111111111111111111111111111111111"); err != nil {
 		t.Fatal(err)
 	}
 	var api *tf.APIError

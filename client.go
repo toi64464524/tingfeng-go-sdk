@@ -127,12 +127,33 @@ func (c *Client) Addresses(ctx context.Context, limit int, after string) (Data, 
 	}
 	return c.request(ctx, "GET", p, nil)
 }
+
+// AddAddress 使用应用规则，从当前扫描高度开始监控。
+func (c *Client) AddAddress(ctx context.Context, address string) (Data, error) {
+	return c.CreateAddress(ctx, Data{"address": address})
+}
 func (c *Client) CreateAddress(ctx context.Context, data Data) (Data, error) {
 	return c.request(ctx, "POST", "addresses", data)
 }
 func (c *Client) monitor(ctx context.Context, method, id string, data Data) (Data, error) {
 	if !validID.MatchString(id) {
 		return nil, errors.New("编号无效")
+	}
+	if _, supplied := data["rule_version"]; method != "GET" && !supplied {
+		detail, err := c.Address(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		monitor, _ := detail["monitor"].(Data)
+		version, _ := monitor["rule_version"].(string)
+		if version == "" {
+			return nil, errors.New("缺少地址规则版本")
+		}
+		body := Data{"rule_version": version}
+		for k, v := range data {
+			body[k] = v
+		}
+		data = body
 	}
 	return c.request(ctx, method, "addresses/"+id, data)
 }

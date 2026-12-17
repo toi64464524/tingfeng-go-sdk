@@ -10,7 +10,7 @@
 
 1. 在商户后台创建指定链的应用，配置事件、API 来源 IP、回调地址和两套密钥。请求 OpenAPI 用应用 API 密钥，接收 Webhook 用该应用的回调密钥。
 2. 签名请求 `GET /api/v1/app`，记录 `data.app.id`、`chain`、`event_codes`。一个应用对应一条链；同一 EVM 地址要同时监控 ETH 和 BSC，分别使用两个应用。
-3. 调用 `POST /api/v1/addresses`，保存返回的 `monitor_` 编号和字符串 `rule_version`。高度从调用方选定的生效区块开始。创建地址不会主动触发历史交易回放。
+3. 调用 `POST /api/v1/addresses`，保存返回的 `monitor_` 编号和字符串 `rule_version`。默认从当前链头生效。创建地址不会主动触发历史交易回放。
 4. 接收批次时先验签，再逐项处理 `notifications`，按 `notification_id` 去重。持久保存接收结果后返回成功。一次 HTTP 可以包含多条通知。
 
 ## 2. 签名请求
@@ -59,43 +59,69 @@ print(call("GET", "/api/v1/app"))
 | GET /api/v1/app               | 无                                                       | 200，`app` 对象                                        |
 | GET /api/v1/events            | 无                                                       | 200，`implemented_enabled_event_codes: string[]`     |
 | GET /api/v1/addresses         | 查询串 `limit`、`after_id` 均可选                              | 200，`items: Monitor[]`、`next_after_id: string或null` |
-| POST /api/v1/addresses        | JSON，必填 `address`、`effective_basis`，其余见下表               | 201，`monitor` 对象                                    |
+| POST /api/v1/addresses        | JSON，必填 `address`，其余见下表               | 201，`monitor` 对象                                    |
 | GET /api/v1/addresses/{id}    | 路径 `id`                                                 | 200，`monitor` 对象                                    |
-| PATCH /api/v1/addresses/{id}  | 路径 `id`；正文必填 `rule_version`、`effective_basis` 和至少一个变更字段 | 200，更新后的 `monitor`                                  |
-| DELETE /api/v1/addresses/{id} | 路径 `id`；正文只含 `rule_version` 和 `effective_basis`         | 200，`monitor: {id, deleted: true, rule_version}`    |
+| PATCH /api/v1/addresses/{id}  | 路径 `id`；正文必填 `rule_version` 和至少一个变更字段 | 200，更新后的 `monitor`                                  |
+| DELETE /api/v1/addresses/{id} | 路径 `id`；正文只含 `rule_version`         | 200，`monitor: {id, deleted: true, rule_version}`    |
 
-**当前已知限制**：测试部署的 `GET /events` 固定读取 TRON 的平台启用目录。非 TRON 应用请使用 `GET /app` 返回的 `event_codes`。即使是 TRON，平台可用事件也可能多于本应用已选事件。
+**当前已知限制**：当前的 `GET /events` 固定读取 TRON 的平台启用目录。非 TRON 应用请使用 `GET /app` 返回的 `event_codes`。即使是 TRON，平台可用事件也可能多于本应用已选事件。
 
-### 地址写入参数
+### 添加地址
 
-| 字段               | 类型               | 用法                                                                                                                                                   |
-| ---------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| address          | string，最多 128 字节 | 创建必填；地址和链不能原地修改。ETH/BSC 用 0x 加 40 位十六进制，Solana 用解码为 32 字节的 Base58 地址。BTC 用主网地址；TRON 推荐 Base58，TON 可用主网友好格式或原始工作链与哈希格式                                |
-| effective_basis  | object           | 三种写操作均必填，只含 `height`。值为非负十进制**字符串**，除 0 外无前导零。更新时不能低于地址现有生效高度。Solana 按槽位                                                                             |
-| rule_mode        | string           | `inherit`（创建默认）继承应用规则；`custom` 自选事件。继承时不传事件码，可单独设置最低收款美元金额                                                                   |
-| event_codes      | string[]         | 自定义模式提供确切事件码数组，不可重复，必须属于本应用当前可选范围。空数组表示没有选中事件                                                                                                        |
-| event_options.min_income_usd | string | 地址最低收款美元金额，例如 "0.10"，默认不限 |
-| event_options.transaction_types | string[] | 自定义规则可选。非空且不可重复，只接受 `normal`、`internal`，省略则不额外限制类型。应用与地址取交集，先筛类型再匹配事件。 |
-| event_options    | object           | 以选中的完整事件码为键，例如 `{"ethereum.usdt.income":{"min_amount_units":"1000000"}}`。金额门槛按最小单位，以非负十进制字符串传递，最多 78 位。仅地址转入可设置金额门槛。冻结、权限变化、资源消费和 Fragment 收藏事件使用空选项 |
-| rule_version     | string           | 修改、删除必填。从最新详情读取，首次通常为 `"1"`。版本冲突重新读取后再决定是否提交                                                                                                         |
-| own_state        | string           | 仅 PATCH。暂停用 `paused`，恢复用 `active`。需要日后恢复时使用暂停                                                                                                        |
-| custom_reference | string 或 null    | 可选，最多 512 字符，用于关联商户自己的客户或订单；在回调通知中返回                                                                                                                 |
-| expires_at       | string 或 null    | 可选。传未来 UTC 毫秒时间，例如 `2027-01-01T00:00:00.000Z`；null 清除到期设置                                                                                            |
+向 `POST /api/v1/addresses` 发送以下 JSON。只需填写 `address`，链由签名密钥所属的应用决定。示例使用 ETH 应用，请替换为你的主网地址。
 
-示例按顺序执行，使用 ETH 应用。高度是示例，请替换为业务需要的生效高度。删除后同应用重建同一地址会返回 409。
-
-```python
-basis = {"height": "22000000"}
-monitor = call("POST", "/api/v1/addresses", {
-    "address": "0x1111111111111111111111111111111111111111",
-    "rule_mode": "custom", "event_codes": ["ethereum.usdt.income"],
-    "event_options": {"transaction_types": ["normal"], "ethereum.usdt.income": {"min_amount_units": "1000000"}},
-    "custom_reference": "customer-42", "effective_basis": basis,
-})["monitor"]
-path = "/api/v1/addresses/" + monitor["id"]
-updated = call("PATCH", path, {"rule_version": monitor["rule_version"],
-                              "effective_basis": basis, "own_state": "paused"})["monitor"]
+```json
+{"address":"0x1111111111111111111111111111111111111111"}
 ```
+
+返回 201 后保存 `data.monitor.id`。默认跟随应用监听、长期有效、没有最低收款限制。所有写操作从当前链头生效，系统自动读取高度，不回放历史交易。链头缺失或超过 30 秒未更新时返回 503，不写入地址。
+
+地址最多 128 字节，创建后不能换链或改地址。ETH/BSC 使用 0x 加 40 位十六进制，混合大小写遵守 EIP-55。Solana 使用解码后 32 字节的 Base58 地址。BTC 使用主网地址，TRON 推荐 Base58，TON 可用主网友好地址或原始工作链与哈希。
+
+### 只接收指定的收款
+
+下面是另一种创建方式。假设应用已开启 ETH 链的 USDT 转入，只关注普通交易中估值至少 1 美元的转入，并关联商户自己的客户编号。
+
+```json
+{
+  "address": "0x2222222222222222222222222222222222222222",
+  "event_codes": ["ethereum.usdt.income"],
+  "transaction_types": ["normal"],
+  "min_income_usd": "1",
+  "custom_reference": "customer-42",
+  "expires_at": 1893456000
+}
+```
+
+| 可选字段 | 怎么填 | 创建时省略 |
+|---|---|---|
+| `event_codes` | 从应用的 `event_codes` 选择，传不重复的字符串数组。空数组 `[]` 表示不监听任何事件 | 跟随应用 |
+| `transaction_types` | 普通交易 `["normal"]`、内部交易 `["internal"]` 或两者，不能重复或为空 | 不额外限制 |
+| `min_income_usd` | 非负十进制字符串，整数最多 12 位，小数最多 8 位。`"0"` 取消门槛 | 不限 |
+| `custom_reference` | 最多 512 字符，原样带入通知。传 `null` 清除 | 无 |
+| `expires_at` | 未来的 Unix **秒级整数**。示例对应 UTC 2030-01-01 00:00:00。传 `null` 或 `""` 表示永不过期，不要传毫秒 | 永不过期 |
+
+**应用决定监听上限。** 保存时，选择的事件或交易类型超出应用范围会返回 422。生效范围取应用和地址的交集。跟随应用的地址会自动纳入新增事件。自选地址只会恢复原先选过且应用重新开放的事件。应用关闭转出后，已有地址也不会再匹配新的转出，即使地址原来选过转出。已入队的通知可能仍会送达。
+
+### 修改、暂停和恢复
+
+请求 `PATCH /api/v1/addresses/{id}`。直接调用 HTTP 时，从地址详情读取最新的字符串 `rule_version`，再传至少一个变更字段。下例取消到期限制并恢复跟随应用的事件选择。
+
+```json
+{"rule_version":"2","expires_at":null,"event_codes":null}
+```
+
+- 省略的字段保留原值。修改最低金额不会重置交易类型。更换事件时会移除已取消事件对应的原币门槛。
+- 暂停传 `"own_state":"paused"`，恢复传 `"own_state":"active"`。恢复时受地址名额限制。
+- 使用新版 SDK 时可省略版本，SDK 会先查一次详情。编辑已打开的表单建议传入打开时的版本。遇到 409 请重新读取、核对后再决定，SDK 不会自动覆盖。
+
+### 删除地址
+
+请求 `DELETE /api/v1/addresses/{id}`，正文示例为 `{"rule_version":"3"}`。同应用删除后不能重新创建相同地址，日后还需要监听请使用暂停。
+
+### 兼容旧请求
+
+旧版 UTC 毫秒格式的日期字符串仍可用。旧的嵌套对象 `event_options` 仍按整组替换，不可和顶层金额或交易类型混传。需要原币最小单位门槛时，可随选中的转入事件提交 `{"event_options":{"ethereum.usdt.income":{"min_amount_units":"1000000"}}}`，最小单位是最多 78 位的非负整数字符串。旧客户端传入的高度会被忽略。
 
 ### 查询与翻页
 
@@ -287,26 +313,16 @@ TON 新增监控时，`display_address` 和 `matched_address` 保留提交时的
 | 401 / 403 | 检查密钥、商户和应用启用状态、来源 IP、时间和 nonce，确认实际 URL 与签名目标完全相同 |
 | 404       | 地址不存在或当前应用无权读取该编号                                 |
 | 409       | 冲突。地址重复时查询现有记录；版本冲突时重新读取详情再修改。创建超时后先查列表确认是否已创建    |
-| 413 / 422 | 缩小正文，或修正字段、事件、时间、版本和生效高度后重新签名                     |
+| 413 / 422 | 缩小正文，或修正字段、事件、时间、版本后重新签名                     |
 | 429       | 降低同一出口 IP 的请求频率，退避后用新 nonce 签名                    |
 | 503       | 服务暂不可用。稍后重试；对结果未知的写请求先查询当前状态                      |
 
 本版本没有按交易哈希拉取历史通知的公开接口。需要追踪一笔回调时，请同时保留 app_id、monitor_id、request_id、notification_id 和 transaction_id。
 
-## 地址有效期、最低收款与回调美元估值
+## 收款门槛与回调估值
 
-过期时间与最低收款金额仅在地址设置。下例继承应用的事件选择，对该地址单独启用 0.10 USD 收款门槛，并在指定时间停止监控。创建时请补充地址和生效高度，修改时带上当前规则版本和生效高度。
+只有能估值的收款严格低于门槛时才过滤，等于门槛仍通知。转出、授权、冻结、NFT 和资源操作不受该金额限制。地址过期后停止接收所有新事件。
 
-~~~json
-{
-  "rule_mode": "inherit",
-  "expires_at": "2030-01-01T00:00:00.000Z",
-  "event_options": {"min_income_usd": "0.10"}
-}
-~~~
+验签后读取 `notifications[].event.amount_usd`。金额为十进制字符串，最多 36 位小数。报价每分钟刷新，中断时沿用上次有效价格。无报价或不适用时为 `null`，历史通知可能缺少字段。首次无报价时保留通知。入账以原币最小单位为准。
 
-- `expires_at` 使用未来 UTC 毫秒时间，传 `null` 清除有效期。创建时省略表示长期监控。
-- `event_options.min_income_usd` 使用非负十进制字符串，整数最多 12 位，小数最多 8 位。创建时省略或设为 `"0"` 表示不限。修改时省略整个 `event_options` 保留原门槛。传入该对象会替换选项，请一并提交要保留的条件。
-- 自定义事件用 `custom`，同时提供 `event_codes`，美元门槛与 `transaction_types` 并列放入 `event_options`。只有可估值的收款严格低于门槛时才过滤。等于门槛仍通知。转出、授权、冻结、NFT 和资源操作不受美元门槛影响。过期后该地址停止接收所有新事件。
-- 验签通过后逐条读取 `notifications[].event.amount_usd`，例如 `"0.123456"`。这是交易原币数量乘以匹配时美元单价，使用十进制字符串，最多 36 位小数。Core 每分钟刷新，行情中断时沿用最后有效报价。无报价或不适用时为 `null`，历史通知可能缺少字段。首次无估值时保留通知。估值仅供筛选和展示，入账以原币最小单位为准。
-
+每条通知的 `transaction_type` 表示普通交易或内部交易。同一笔 TON 交易可同时包含普通 NFT 转移、上架拍卖和内部 GRAM 转账。按 `notification_id` 去重。

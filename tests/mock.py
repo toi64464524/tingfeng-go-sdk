@@ -20,17 +20,21 @@ def sign(secret, text):
 
 
 address = "0x" + "1"*40
-basis = {"height": "12345"}
-create = {"address": address, "effective_basis": basis, "custom_reference": "客户-42"}
-create.update(rule_mode="custom", event_codes=["ethereum.usdt.income"],
+create = {"address": address, "custom_reference": "客户-42"}
+create.update(event_codes=["ethereum.usdt.income"],
               event_options={"min_income_usd":"0.10","transaction_types": ["normal"]})
-update = {"rule_mode":"inherit","expires_at":"2030-01-01T00:00:00.000Z","event_options":{"min_income_usd":"0.25"},"rule_version": "1", "effective_basis": basis, "own_state": "paused"}
-delete = {"rule_version": "2", "effective_basis": basis}
+update = {"rule_mode":"inherit","expires_at":"2030-01-01T00:00:00.000Z","event_options":{"min_income_usd":"0.25"},"rule_version": "1", "own_state": "paused"}
+delete = {"rule_version": "2"}
 steps = [
     ("GET", "app", None, 200, {"app":{"id":"app_demo","chain":"ethereum"}}),
     ("GET", "events", None, 200, {"implemented_enabled_event_codes":["ethereum.usdt.income"]}),
     ("GET", "addresses?limit=25", None, 200, {"items":[], "next_after_id":"monitor_A"}),
     ("GET", "addresses?limit=25&after_id=monitor_A", None, 200, {"items":[], "next_after_id":None}),
+    ("POST", "addresses", {"address":address}, 201, {"monitor":{"id":"monitor_X","rule_version":"1"}}),
+    ("GET", "addresses/monitor_X", None, 200, {"monitor":{"rule_version":"3"}}),
+    ("PATCH", "addresses/monitor_X", {"rule_version":"3","expires_at":1893456000,"min_income_usd":"1","transaction_types":["normal"]}, 200, {"monitor":{"rule_version":"4"}}),
+    ("GET", "addresses/monitor_X", None, 200, {"monitor":{"rule_version":"4"}}),
+    ("DELETE", "addresses/monitor_X", {"rule_version":"4"}, 200, {"monitor":{"deleted":True}}),
     ("POST", "addresses", create, 201, {"monitor":{"id":"monitor_B","rule_version":"1"}}),
     ("GET", "addresses/monitor_B", None, 200, {"monitor":{"id":"monitor_B","rule_version":"1"}}),
     ("PATCH", "addresses/monitor_B", update, 200, {"monitor":{"id":"monitor_B","rule_version":"2"}}),
@@ -85,4 +89,4 @@ if __name__ == "__main__":
         subprocess.run(sys.argv[1:], env=env, check=True, timeout=150)
         server.shutdown()
         assert not steps
-        print("PASS: 9 signed requests, valid webhook and tampered body")
+        print("PASS: 14 signed requests, valid webhook and tampered body")
