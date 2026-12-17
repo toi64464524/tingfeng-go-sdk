@@ -74,23 +74,145 @@ func main(){
 `CreateAddress` | `POST /api/v1/addresses` | 传创建对象，201 返回 `monitor`
 `UpdateAddress` | `PATCH /api/v1/addresses/{id}` | 传编号及修改对象，返回新版本 `monitor`
 `DeleteAddress` | `DELETE /api/v1/addresses/{id}` | 默认无正文，版本可选，返回 `monitor` 删除结果
+[`BatchCreateAddresses`](#批量添加) | `POST /api/v1/addresses/batch` | 批量添加（`create`）
+[`BatchUpdateAddresses`](#批量修改) | `POST /api/v1/addresses/batch` | 批量修改（`update`）
+[`BatchDeleteAddresses`](#批量删除) | `POST /api/v1/addresses/batch` | 批量删除（`delete`）
+[`BatchQueryAddresses`](#批量查询) | `POST /api/v1/addresses/batch` | 批量查询（`query`）
 `BatchAddresses` | `POST /api/v1/addresses/batch` | 每批 1–50 项，按原顺序返回 `results`
 
 地址上限取系统基础额度、管理员设置额度、最近一次成功购买的套餐额度中的最大值。新增或恢复时名额不足会返回 409。详见 [地址额度与监听规则](API.md)。
 
 ### 批量操作
 
-每批使用同一种操作。添加用 `create`，查询用 `query`，修改、暂停和恢复用 `update`，删除用 `delete`。以下示例仅查询，请替换成已保存的监控编号。
+[批量添加](#批量添加) · [批量修改](#批量修改) · [批量删除](#批量删除) · [批量查询](#批量查询)
+
+四个方法均调用 `POST /api/v1/addresses/batch`。直接传入列表即可，SDK 自动填写 `action` 并签名。下方返回示例按 JSON 展示 SDK 已解包的结果，无需再读取 `data`。Go 的第一个参数是 `ctx`，先检查返回的 `err`。
+
+每个请求只操作同一应用的 **1–50 项**，按输入顺序独立执行。下面四个例子互相独立，使用前请将 `monitor_A`、`monitor_B` 换成创建时返回的监控编号。返回示例只展示相关字段。
+
+**先检查 `failed`，再逐项读取 `results`。** `index` 从 0 开始，对应提交的列表位置。添加成功为 201，其他成功为 200。成功项含 `monitor`，失败项含 `message`。即使 HTTP 为 200，也可能只有部分成功。成功项会保留，请只重试需要处理的失败项。超时或遇到 503 时，先核对地址状态。
+
+#### 批量添加
+
+每项只需提供链上地址。第二项额外设置最低收款金额为 5 美元。请保存成功项返回的 `monitor.id`，后续操作使用该编号。
+
+**请求示例**
 
 ```go
-batch, err := client.BatchAddresses(ctx, "query", []tf.Data{
-    {"id": "monitor_A"}, {"id": "monitor_B"},
+batch, err := client.BatchCreateAddresses(ctx, []tf.Data{
+    {"address": "0x1111111111111111111111111111111111111111"},
+    {"address": "0x2222222222222222222222222222222222222222", "min_income_usd": "5"},
 })
-if err != nil { panic(err) }
+if err != nil {
+    log.Fatal(err)
+}
 fmt.Println(batch["results"])
 ```
 
-HTTP 200 也可能有失败项。按 `index`（从 0 开始）对应输入，检查每项 `status`，只重试需要处理的失败项。[查看全部批量示例](API.md#批量操作) · [查看各事件的完整回调 JSON](API.md#5-六链完整事件码)
+**返回示例**
+
+```json
+{
+  "succeeded": 2,
+  "failed": 0,
+  "results": [
+    {"index": 0, "status": 201, "monitor": {"id": "monitor_A", "rule_version": "1"}},
+    {"index": 1, "status": 201, "monitor": {"id": "monitor_B", "rule_version": "1"}}
+  ]
+}
+```
+
+#### 批量修改
+
+每项传 `id` 和至少一个修改字段。示例暂停 A，恢复 B 并将最低收款金额改为 1 美元。可为每项传 `rule_version` 防止覆盖并发修改。
+
+**请求示例**
+
+```go
+batch, err := client.BatchUpdateAddresses(ctx, []tf.Data{
+    {"id": "monitor_A", "own_state": "paused"},
+    {"id": "monitor_B", "own_state": "active", "min_income_usd": "1"},
+})
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(batch["results"])
+```
+
+**返回示例**
+
+```json
+{
+  "succeeded": 2,
+  "failed": 0,
+  "results": [
+    {"index": 0, "status": 200, "monitor": {"id": "monitor_A", "own_state": "paused", "rule_version": "2"}},
+    {"index": 1, "status": 200, "monitor": {"id": "monitor_B", "own_state": "active", "rule_version": "3"}}
+  ]
+}
+```
+
+#### 批量删除
+
+**删除不可恢复。** 需要日后恢复时请用批量修改暂停。每项传 `id`，可选 `rule_version`。本例 A 已删除，B 未找到，请核对 B 的编号和所属应用，勿重复删除 A。
+
+**请求示例**
+
+```go
+batch, err := client.BatchDeleteAddresses(ctx, []tf.Data{
+    {"id": "monitor_A"},
+    {"id": "monitor_B"},
+})
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(batch["results"])
+```
+
+**返回示例**
+
+```json
+{
+  "succeeded": 1,
+  "failed": 1,
+  "results": [
+    {"index": 0, "status": 200, "monitor": {"id": "monitor_A", "deleted": true, "rule_version": "2"}},
+    {"index": 1, "status": 404, "message": "监控地址不存在"}
+  ]
+}
+```
+
+#### 批量查询
+
+每项只传 `id`。返回地址详情，按 `index` 对应原列表。需要版本校验时，使用本次读到的 `rule_version`。
+
+**请求示例**
+
+```go
+batch, err := client.BatchQueryAddresses(ctx, []tf.Data{
+    {"id": "monitor_A"},
+    {"id": "monitor_B"},
+})
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(batch["results"])
+```
+
+**返回示例**
+
+```json
+{
+  "succeeded": 2,
+  "failed": 0,
+  "results": [
+    {"index": 0, "status": 200, "monitor": {"id": "monitor_A", "own_state": "active", "rule_version": "1", "display_address": "0x1111111111111111111111111111111111111111"}},
+    {"index": 1, "status": 200, "monitor": {"id": "monitor_B", "own_state": "paused", "rule_version": "2", "display_address": "0x2222222222222222222222222222222222222222"}}
+  ]
+}
+```
+
+[HTTP 请求与响应原文](API.md#批量操作) · [各事件的完整回调 JSON](API.md#5-六链完整事件码)
 
 ## 4. 添加地址
 

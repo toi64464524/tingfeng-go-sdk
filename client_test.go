@@ -24,6 +24,34 @@ func flow(ctx context.Context, client *tf.Client, address string) error {
 			return err
 		}
 	}
+	createBatch, err := client.BatchCreateAddresses(ctx, []tf.Data{
+		{"address": "0x1111111111111111111111111111111111111111"},
+		{"address": "0x2222222222222222222222222222222222222222", "min_income_usd": "5"},
+	})
+	if err != nil || createBatch["results"].([]any)[1].(map[string]any)["status"].(json.Number).String() != "201" {
+		return errors.New("BatchCreateAddresses 返回异常")
+	}
+	updateBatch, err := client.BatchUpdateAddresses(ctx, []tf.Data{
+		{"id": "monitor_A", "own_state": "paused"},
+		{"id": "monitor_B", "own_state": "active", "min_income_usd": "1"},
+	})
+	if err != nil || updateBatch["results"].([]any)[1].(map[string]any)["status"].(json.Number).String() != "200" {
+		return errors.New("BatchUpdateAddresses 返回异常")
+	}
+	deleteBatch, err := client.BatchDeleteAddresses(ctx, []tf.Data{
+		{"id": "monitor_A"},
+		{"id": "monitor_B"},
+	})
+	if err != nil || deleteBatch["results"].([]any)[1].(map[string]any)["status"].(json.Number).String() != "404" {
+		return errors.New("BatchDeleteAddresses 返回异常")
+	}
+	queryBatch, err := client.BatchQueryAddresses(ctx, []tf.Data{
+		{"id": "monitor_A"},
+		{"id": "monitor_B"},
+	})
+	if err != nil || queryBatch["results"].([]any)[1].(map[string]any)["status"].(json.Number).String() != "200" {
+		return errors.New("BatchQueryAddresses 返回异常")
+	}
 	result, batchErr := client.BatchAddresses(ctx, "query", []tf.Data{{"id": "monitor_A"}, {"id": "monitor_B"}})
 	if batchErr != nil || len(result["results"].([]any)) != 2 {
 		return errors.New("分项结果丢失")

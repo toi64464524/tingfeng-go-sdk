@@ -30,6 +30,14 @@ steps = [
     ("GET", "events", None, 200, {"implemented_enabled_event_codes":["ethereum.usdt.income"]}),
     ("GET", "addresses?limit=25", None, 200, {"items":[], "next_after_id":"monitor_A"}),
     ("GET", "addresses?limit=25&after_id=monitor_A", None, 200, {"items":[], "next_after_id":None}),
+    ("POST", "addresses/batch", {'action': 'create', 'items': [{'address': '0x1111111111111111111111111111111111111111'}, {'address': '0x2222222222222222222222222222222222222222', 'min_income_usd': '5'}]}, 200,
+     {'succeeded': 2, 'failed': 0, 'results': [{'index': 0, 'status': 201, 'monitor': {'id': 'monitor_A', 'rule_version': '1'}}, {'index': 1, 'status': 201, 'monitor': {'id': 'monitor_B', 'rule_version': '1'}}]}),
+    ("POST", "addresses/batch", {'action': 'update', 'items': [{'id': 'monitor_A', 'own_state': 'paused'}, {'id': 'monitor_B', 'own_state': 'active', 'min_income_usd': '1'}]}, 200,
+     {'succeeded': 2, 'failed': 0, 'results': [{'index': 0, 'status': 200, 'monitor': {'id': 'monitor_A', 'own_state': 'paused', 'rule_version': '2'}}, {'index': 1, 'status': 200, 'monitor': {'id': 'monitor_B', 'own_state': 'active', 'rule_version': '3'}}]}),
+    ("POST", "addresses/batch", {'action': 'delete', 'items': [{'id': 'monitor_A'}, {'id': 'monitor_B'}]}, 200,
+     {'succeeded': 1, 'failed': 1, 'results': [{'index': 0, 'status': 200, 'monitor': {'id': 'monitor_A', 'deleted': True, 'rule_version': '2'}}, {'index': 1, 'status': 404, 'message': '监控地址不存在'}]}),
+    ("POST", "addresses/batch", {'action': 'query', 'items': [{'id': 'monitor_A'}, {'id': 'monitor_B'}]}, 200,
+     {'succeeded': 2, 'failed': 0, 'results': [{'index': 0, 'status': 200, 'monitor': {'id': 'monitor_A', 'display_address': '0x1111111111111111111111111111111111111111', 'own_state': 'active', 'rule_version': '1'}}, {'index': 1, 'status': 200, 'monitor': {'id': 'monitor_B', 'display_address': '0x2222222222222222222222222222222222222222', 'own_state': 'paused', 'rule_version': '2'}}]}),
     ("POST", "addresses/batch", {"action":"query","items":[{"id":"monitor_A"},{"id":"monitor_B"}]}, 200,
      {"succeeded":1,"failed":1,"results":[{"index":0,"status":200,"monitor":{"id":"monitor_A"}},{"index":1,"status":404,"message":"监控地址不存在"}]}),
     ("POST", "addresses", {"address":address}, 201, {"monitor":{"id":"monitor_X","rule_version":"1"}}),
@@ -89,4 +97,4 @@ if __name__ == "__main__":
         subprocess.run(sys.argv[1:], env=env, check=True, timeout=150)
         server.shutdown()
         assert not steps
-        print("PASS: 13 signed requests, valid webhook and tampered body")
+        print("PASS: 17 signed requests, valid webhook and tampered body")

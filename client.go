@@ -128,6 +128,26 @@ func (c *Client) Addresses(ctx context.Context, limit int, after string) (Data, 
 	return c.request(ctx, "GET", p, nil)
 }
 
+// BatchCreateAddresses 批量添加监控地址，逐项结果见 results。
+func (c *Client) BatchCreateAddresses(ctx context.Context, items []Data) (Data, error) {
+	return c.BatchAddresses(ctx, "create", items)
+}
+
+// BatchUpdateAddresses 批量修改监控地址，逐项结果见 results。
+func (c *Client) BatchUpdateAddresses(ctx context.Context, items []Data) (Data, error) {
+	return c.BatchAddresses(ctx, "update", items)
+}
+
+// BatchDeleteAddresses 批量删除监控地址，逐项结果见 results。
+func (c *Client) BatchDeleteAddresses(ctx context.Context, items []Data) (Data, error) {
+	return c.BatchAddresses(ctx, "delete", items)
+}
+
+// BatchQueryAddresses 批量查询监控地址，逐项结果见 results。
+func (c *Client) BatchQueryAddresses(ctx context.Context, items []Data) (Data, error) {
+	return c.BatchAddresses(ctx, "query", items)
+}
+
 // BatchAddresses 按输入顺序返回各项结果，调用方需检查每项状态。
 func (c *Client) BatchAddresses(ctx context.Context, action string, items []Data) (Data, error) {
 	return c.request(ctx, "POST", "addresses/batch", Data{"action": action, "items": items})

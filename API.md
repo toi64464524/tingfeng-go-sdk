@@ -241,20 +241,30 @@ DELETE /api/v1/addresses/{id}
 
 ### 批量操作
 
+[批量添加](#批量添加) · [批量修改](#批量修改) · [批量删除](#批量删除) · [批量查询](#批量查询)
+
 `POST /api/v1/addresses/batch` · `Content-Type: application/json`
 
-同一个应用每次提交 **1–50 项**，整份 JSON 只签名一次。每批只选一个 `action`。同批按输入顺序独立执行，前面成功的项目不会因后面失败而撤销。
+每批只传一个 `action` 和一个 `items` 数组，对完整 JSON 签名一次。操作名无效、项数越界或验签失败时整批拒绝。批量删除同样使用 POST 并签名请求正文。
 
-| action | 每个 items 元素 | 说明 |
-|---|---|---|
-| `create` | `{"address":"链上地址"}` | 可选字段与单条添加相同 |
-| `update` | `{"id":"monitor_A","min_income_usd":"1"}` | 编号和至少一个修改字段。暂停、恢复也用此操作 |
-| `query` | `{"id":"monitor_A"}` | 按地址编号查询详情 |
-| `delete` | `{"id":"monitor_A"}` | 删除不可恢复。批量删除用 POST，必须发送正文 |
+每个请求只操作同一应用的 **1–50 项**，按输入顺序独立执行。下面四个例子互相独立，使用前请将 `monitor_A`、`monitor_B` 换成创建时返回的监控编号。返回示例只展示相关字段。
 
-修改和删除均可为每一项单独传 `rule_version`。`id` 使用创建后保存的 `monitor_` 编号。以下请求示例各自独立。
+**先检查 `failed`，再逐项读取 `results`。** `index` 从 0 开始，对应提交的列表位置。添加成功为 201，其他成功为 200。成功项含 `monitor`，失败项含 `message`。即使 HTTP 为 200，也可能只有部分成功。成功项会保留，请只重试需要处理的失败项。超时或遇到 503 时，先核对地址状态。
 
-**添加两个地址**
+| 操作 | action | PHP / Node.js | Python | Go |
+|---|---|---|---|---|
+| [批量添加](#批量添加) | `create` | `batchCreateAddresses` | `batch_create_addresses` | `BatchCreateAddresses` |
+| [批量修改](#批量修改) | `update` | `batchUpdateAddresses` | `batch_update_addresses` | `BatchUpdateAddresses` |
+| [批量删除](#批量删除) | `delete` | `batchDeleteAddresses` | `batch_delete_addresses` | `BatchDeleteAddresses` |
+| [批量查询](#批量查询) | `query` | `batchQueryAddresses` | `batch_query_addresses` | `BatchQueryAddresses` |
+
+以下为 HTTP 响应。四个 SDK 的独立方法会自动填入 `action`，直接返回 `data` 内的对象。Go 还会返回 `error`。
+
+#### 批量添加
+
+每项只需提供链上地址。第二项额外设置最低收款金额为 5 美元。请保存成功项返回的 `monitor.id`，后续操作使用该编号。
+
+**请求正文**
 
 ```json
 {
@@ -266,25 +276,69 @@ DELETE /api/v1/addresses/{id}
 }
 ```
 
-**暂停第一个地址，恢复第二个地址**
+**HTTP 200 返回示例**
 
 ```json
-{"action":"update","items":[{"id":"monitor_A","own_state":"paused"},{"id":"monitor_B","own_state":"active"}]}
+{
+  "data": {
+    "succeeded": 2,
+    "failed": 0,
+    "results": [
+      {"index": 0, "status": 201, "monitor": {"id": "monitor_A", "rule_version": "1"}},
+      {"index": 1, "status": 201, "monitor": {"id": "monitor_B", "rule_version": "1"}}
+    ]
+  }
+}
 ```
 
-**查询两个地址**
+#### 批量修改
+
+每项传 `id` 和至少一个修改字段。示例暂停 A，恢复 B 并将最低收款金额改为 1 美元。可为每项传 `rule_version` 防止覆盖并发修改。
+
+**请求正文**
 
 ```json
-{"action":"query","items":[{"id":"monitor_A"},{"id":"monitor_B"}]}
+{
+  "action": "update",
+  "items": [
+    {"id": "monitor_A", "own_state": "paused"},
+    {"id": "monitor_B", "own_state": "active", "min_income_usd": "1"}
+  ]
+}
 ```
 
-**删除两个地址**
+**HTTP 200 返回示例**
 
 ```json
-{"action":"delete","items":[{"id":"monitor_A"},{"id":"monitor_B"}]}
+{
+  "data": {
+    "succeeded": 2,
+    "failed": 0,
+    "results": [
+      {"index": 0, "status": 200, "monitor": {"id": "monitor_A", "own_state": "paused", "rule_version": "2"}},
+      {"index": 1, "status": 200, "monitor": {"id": "monitor_B", "own_state": "active", "rule_version": "3"}}
+    ]
+  }
+}
 ```
 
-**部分成功的删除响应**
+#### 批量删除
+
+**删除不可恢复。** 需要日后恢复时请用批量修改暂停。每项传 `id`，可选 `rule_version`。本例 A 已删除，B 未找到，请核对 B 的编号和所属应用，勿重复删除 A。
+
+**请求正文**
+
+```json
+{
+  "action": "delete",
+  "items": [
+    {"id": "monitor_A"},
+    {"id": "monitor_B"}
+  ]
+}
+```
+
+**HTTP 200 返回示例**
 
 ```json
 {
@@ -299,9 +353,36 @@ DELETE /api/v1/addresses/{id}
 }
 ```
 
-- **HTTP 200 只代表批次已处理。** 检查 `data.failed` 和每项 `status`，用从 0 开始的 `index` 对应原输入。创建成功为 201，其他成功为 200，结果在 `monitor` 中。失败项包含 `message`。
-- 只收集失败的原始项，查明原因后重新签名提交。上例应先核对 `monitor_B` 是否已删除，无需再删除 `monitor_A`。
-- 验签失败、操作名无效或项数越界时，整批被拒绝。遇到超时或 503，先查询状态再重试。
+#### 批量查询
+
+每项只传 `id`。返回地址详情，按 `index` 对应原列表。需要版本校验时，使用本次读到的 `rule_version`。
+
+**请求正文**
+
+```json
+{
+  "action": "query",
+  "items": [
+    {"id": "monitor_A"},
+    {"id": "monitor_B"}
+  ]
+}
+```
+
+**HTTP 200 返回示例**
+
+```json
+{
+  "data": {
+    "succeeded": 2,
+    "failed": 0,
+    "results": [
+      {"index": 0, "status": 200, "monitor": {"id": "monitor_A", "own_state": "active", "rule_version": "1", "display_address": "0x1111111111111111111111111111111111111111"}},
+      {"index": 1, "status": 200, "monitor": {"id": "monitor_B", "own_state": "paused", "rule_version": "2", "display_address": "0x2222222222222222222222222222222222222222"}}
+    ]
+  }
+}
+```
 
 ## 4. Webhook 验签与处理
 
