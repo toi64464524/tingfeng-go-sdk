@@ -94,14 +94,14 @@ func main(){
 
 #### 批量添加
 
-每项只需提供链上地址。第二项额外设置最低收款金额为 5 美元。请保存成功项返回的 `monitor.id`，后续操作使用该编号。
+每项只需提供链上地址。第二项额外设置最低收款 5 美元、最低支出 2.50 美元。请保存成功项返回的 `monitor.id`，后续操作使用该编号。
 
 **请求示例**
 
 ```go
 batch, err := client.BatchCreateAddresses(ctx, []tf.Data{
     {"address": "0x1111111111111111111111111111111111111111"},
-    {"address": "0x2222222222222222222222222222222222222222", "min_income_usd": "5"},
+    {"address": "0x2222222222222222222222222222222222222222", "min_income_usd": "5", "min_expense_usd": "2.50"},
 })
 if err != nil {
     log.Fatal(err)
@@ -124,14 +124,14 @@ fmt.Println(batch["results"])
 
 #### 批量修改
 
-每项传 `id` 和至少一个修改字段。示例暂停 A，恢复 B 并将最低收款金额改为 1 美元。可为每项传 `rule_version` 防止覆盖并发修改。
+每项传 `id` 和至少一个修改字段。示例暂停 A，恢复 B 并将最低收款改为 1 美元、最低支出改为 2.50 美元。可为每项传 `rule_version` 防止覆盖并发修改。
 
 **请求示例**
 
 ```go
 batch, err := client.BatchUpdateAddresses(ctx, []tf.Data{
     {"id": "monitor_A", "own_state": "paused"},
-    {"id": "monitor_B", "own_state": "active", "min_income_usd": "1"},
+    {"id": "monitor_B", "own_state": "active", "min_income_usd": "1", "min_expense_usd": "2.50"},
 })
 if err != nil {
     log.Fatal(err)
@@ -223,11 +223,11 @@ result, err := client.AddAddress(ctx, address)
 if err != nil { return err }
 ```
 
-默认从当前链头开始，永不过期。`event_codes`、`transaction_types` 和 `min_income_usd` 都是可选的顶层字段，默认跟随应用事件，金额不限，监听应用允许的所有交易类型。保存返回的监控编号。若要限制事件、交易类型或金额，可改传创建对象，见 [完整示例](API.md#只接收指定的收款)。 Go 使用 `CreateAddress(ctx, tf.Data{...})` 传创建对象。
+默认从当前链头开始，永不过期。`event_codes`、`transaction_types`、`min_income_usd` 和 `min_expense_usd` 都是可选的顶层字段，默认跟随应用事件，金额不限，监听应用允许的所有交易类型。保存返回的监控编号。若要限制事件、交易类型或金额，可改传创建对象，见 [完整示例](API.md#只接收指定的收款)。 Go 使用 `CreateAddress(ctx, tf.Data{...})` 传创建对象。
 
 `expires_at` 传未来的 Unix 秒级整数，如 `1893456000`。创建时不传、传 `null` 或空字符串均为永久。修改时省略保留原值，传空取消到期时间。
 
-收款筛选仅对转入生效，详见[美元门槛与估值](API.md#收款门槛与回调估值)。
+最低收款 `min_income_usd` 和最低支出 `min_expense_usd` 分别过滤转入和转出。单独修改最低支出可传 `{"min_expense_usd":"2.50"}`，传字符串 "0" 取消对应门槛，详见[美元门槛与估值](API.md#收支门槛与回调估值)。
 
 ### 可选操作：暂停
 

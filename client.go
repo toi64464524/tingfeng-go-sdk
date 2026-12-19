@@ -22,6 +22,7 @@ import (
 
 const (
 	MinIncomeUSD        = "min_income_usd"
+	MinExpenseUSD       = "min_expense_usd"
 	AmountUSD           = "amount_usd"
 	TransactionNormal   = "normal"
 	TransactionInternal = "internal"

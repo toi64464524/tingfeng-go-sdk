@@ -22,17 +22,17 @@ def sign(secret, text):
 address = "0x" + "1"*40
 create = {"address": address, "custom_reference": "客户-42"}
 create.update(event_codes=["ethereum.usdt.income"],
-              min_income_usd="0.10", transaction_types=["normal"])
-update = {"rule_mode":"inherit","expires_at":"2030-01-01T00:00:00.000Z","min_income_usd":"0.25","rule_version": "1", "own_state": "paused"}
+              min_income_usd="0.10", min_expense_usd="2.50", transaction_types=["normal"])
+update = {"rule_mode":"inherit","expires_at":"2030-01-01T00:00:00.000Z","min_income_usd":"0.25", "min_expense_usd":"2.50","rule_version": "1", "own_state": "paused"}
 delete = {"rule_version": "2"}
 steps = [
     ("GET", "app", None, 200, {"app":{"id":"app_demo","chain":"ethereum"}}),
     ("GET", "events", None, 200, {"implemented_enabled_event_codes":["ethereum.usdt.income"]}),
     ("GET", "addresses?limit=25", None, 200, {"items":[], "next_after_id":"monitor_A"}),
     ("GET", "addresses?limit=25&after_id=monitor_A", None, 200, {"items":[], "next_after_id":None}),
-    ("POST", "addresses/batch", {'action': 'create', 'items': [{'address': '0x1111111111111111111111111111111111111111'}, {'address': '0x2222222222222222222222222222222222222222', 'min_income_usd': '5'}]}, 200,
+    ("POST", "addresses/batch", {'action': 'create', 'items': [{'address': '0x1111111111111111111111111111111111111111'}, {'address': '0x2222222222222222222222222222222222222222', 'min_income_usd': '5', 'min_expense_usd': '2.50'}]}, 200,
      {'succeeded': 2, 'failed': 0, 'results': [{'index': 0, 'status': 201, 'monitor': {'id': 'monitor_A', 'rule_version': '1'}}, {'index': 1, 'status': 201, 'monitor': {'id': 'monitor_B', 'rule_version': '1'}}]}),
-    ("POST", "addresses/batch", {'action': 'update', 'items': [{'id': 'monitor_A', 'own_state': 'paused'}, {'id': 'monitor_B', 'own_state': 'active', 'min_income_usd': '1'}]}, 200,
+    ("POST", "addresses/batch", {'action': 'update', 'items': [{'id': 'monitor_A', 'own_state': 'paused'}, {'id': 'monitor_B', 'own_state': 'active', 'min_income_usd': '1', 'min_expense_usd': '2.50'}]}, 200,
      {'succeeded': 2, 'failed': 0, 'results': [{'index': 0, 'status': 200, 'monitor': {'id': 'monitor_A', 'own_state': 'paused', 'rule_version': '2'}}, {'index': 1, 'status': 200, 'monitor': {'id': 'monitor_B', 'own_state': 'active', 'rule_version': '3'}}]}),
     ("POST", "addresses/batch", {'action': 'delete', 'items': [{'id': 'monitor_A'}, {'id': 'monitor_B'}]}, 200,
      {'succeeded': 1, 'failed': 1, 'results': [{'index': 0, 'status': 200, 'monitor': {'id': 'monitor_A', 'deleted': True, 'rule_version': '2'}}, {'index': 1, 'status': 404, 'message': '监控地址不存在'}]}),
@@ -41,7 +41,7 @@ steps = [
     ("POST", "addresses/batch", {"action":"query","items":[{"id":"monitor_A"},{"id":"monitor_B"}]}, 200,
      {"succeeded":1,"failed":1,"results":[{"index":0,"status":200,"monitor":{"id":"monitor_A"}},{"index":1,"status":404,"message":"监控地址不存在"}]}),
     ("POST", "addresses", {"address":address}, 201, {"monitor":{"id":"monitor_X","rule_version":"1"}}),
-    ("PATCH", "addresses/monitor_X", {"expires_at":1893456000,"min_income_usd":"1","transaction_types":["normal"]}, 200, {"monitor":{"rule_version":"4"}}),
+    ("PATCH", "addresses/monitor_X", {"expires_at":1893456000,"min_income_usd":"1", "min_expense_usd":"2.50","transaction_types":["normal"]}, 200, {"monitor":{"rule_version":"4"}}),
     ("DELETE", "addresses/monitor_X", None, 200, {"monitor":{"deleted":True}}),
     ("POST", "addresses", create, 201, {"monitor":{"id":"monitor_B","rule_version":"1"}}),
     ("GET", "addresses/monitor_B", None, 200, {"monitor":{"id":"monitor_B","rule_version":"1"}}),
