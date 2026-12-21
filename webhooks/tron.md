@@ -304,7 +304,17 @@
 
 **资源消费 · 带宽**　`tron.resource.consume`
 
-`receipt_units` 是资源用量，`burned_sun` 是燃烧的 SUN。两种资源分别通知。
+同一笔交易可能分别产生带宽和能量两条通知。以下是 `event_data` 的三种示例。数量和费用均为十进制字符串，请分别判断是否大于零。
+
+| 情况 | event_data | 建议展示 |
+| --- | --- | --- |
+| 只列出资源数量 | `{"resource":"BANDWIDTH","receipt_units":"283","burned_sun":"0"}` | 资源数量：283 |
+| 只列出燃烧费用 | `{"resource":"BANDWIDTH","receipt_units":"0","burned_sun":"342000"}` | 燃烧费用：0.342 TRX |
+| 数量和费用都有 | `{"resource":"ENERGY","receipt_units":"130285","burned_sun":"3028500"}` | 资源数量：130285<br>燃烧费用：3.0285 TRX |
+
+- 带宽数量取回执的 `net_usage`，缺失时返回 `"0"`。有 `net_fee` 时仍返回燃烧费用，不能仅凭数量为零忽略这条通知。
+- 能量数量优先取 `energy_usage_total` 减去合约方承担的 `origin_energy_usage`，没有总量时取 `energy_usage`。总量可能已包含燃烧购买的能量，不能再次折算相加。仅凭两个正值无法判断自有能量消耗了多少。
+- `burned_sun` 分别取带宽的 `net_fee` 或能量的 `energy_fee`，只对应本项资源。用十进制定点数除以 1,000,000 得到 TRX。
 
 ```json
 {
@@ -353,7 +363,7 @@
 
 **资源消费 · 能量**　`tron.resource.consume`
 
-`receipt_units` 是资源用量，`burned_sun` 是燃烧的 SUN。两种资源分别通知。
+能量与带宽分开发送。[查看资源数量、燃烧费用及三种展示示例](#tron-resource-consume-bandwidth)。
 
 ```json
 {

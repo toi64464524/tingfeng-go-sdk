@@ -454,7 +454,7 @@ TON 新增监控时，`display_address` 和 `matched_address` 保留提交时的
 | 冻结／解冻 | 匹配被操作地址，角色 subject。EVM/TRON 使用 `event_data.action` 的 blacklisted / unblacklisted；Solana 使用 frozen / thawed，并含 token_account、authority、mint。TON USDT 的 status、send_locked、receive_locked 表示钱包限制 |
 | TRON 账户 | 激活匹配新账户，event_data.contract_type 标识合约操作；权限变化匹配 owner，event_data 含 owner、actives、witness，保留原权限结构 |
 | TRON 资源代理／回收、质押／解押／提取 | event_data.contract_type 表示操作，适用时 resource 为 BANDWIDTH、ENERGY 等；抵押或返还的 TRX 金额读 amount_units。代理／回收可分别命中委托方和接收方 |
-| TRON 资源消费 | 匹配主动发起地址。event_data.resource 为 ENERGY 或 BANDWIDTH；receipt_units、burned_sun 为数字字符串，后者表示燃烧的 SUN。同笔交易耗两种资源就有两条事件 |
+| TRON 资源消费 | 同笔交易的带宽与能量分别通知。`receipt_units` 为回执资源数量，`burned_sun` 为该资源燃烧的 SUN，均为十进制字符串。数量为 `"0"` 仍可能产生费用，能量总数可能已含燃烧部分。[三种示例及字段说明](webhooks/tron.md#tron-resource-consume-bandwidth) |
 | Solana 指令 | event_data 可含 program_id、mint、outer_index、inner_index、batch_index。区分主指令和内部指令；代币冻结匹配 token account 的持有人 |
 | TON 原生币及 Jetton | 原生币事件码使用 gram，展示币为 TON。原生币可含 bounced、logical_time；USDT 可含 jetton_master、jetton_wallet、query_id、logical_time |
 | TON Fragment | 收藏品的接收、转出或开始拍卖。event_data 含 collection_address、nft_item_address、nft_index、name、quantity、query_id、logical_time；拍卖含 action=auction_start。用 NFT 地址或索引标识物品 |
