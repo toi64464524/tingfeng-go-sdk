@@ -87,6 +87,13 @@ if __name__ == "__main__":
         threading.Thread(target=server.serve_forever,daemon=True).start()
         secret = secrets.token_hex(32)
         body = '{"request_id":"batch1","app_id":"app_demo","notifications":[{"notification_id":"n1","event":{"amount_usd":"0.123456789123456789"},"transaction_type":"normal"},{"notification_id":"n2","event":{"amount_usd":null},"transaction_type":"internal"}]}'
+        # 将手册的双向激活通知放入同一批次，验证签名和逐条解析。
+        from pathlib import Path
+        sample = (Path(__file__).resolve().parents[1] / "webhooks/tron.md").read_text(encoding="utf8")
+        pair = json.loads(sample.split("## tron-account-activate", 1)[1].split("```json", 1)[1].split("```", 1)[0])
+        payload = json.loads(body)
+        payload["notifications"].extend(pair["notifications"])
+        body = json.dumps(payload, separators=(",", ":"))
         ts, nonce = str(int(time.time())), secrets.token_hex(16)
         sig = sign(secret, "\n".join(("v1",ts,nonce,hash_body(body.encode()))))
         headers = {"X-Tingfeng-Key-Id":"hook_demo","X-Tingfeng-Request-Id":"batch1",

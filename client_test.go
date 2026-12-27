@@ -129,6 +129,13 @@ func TestContract(t *testing.T) {
 	if events[0].(tf.Data)["transaction_type"] != tf.TransactionNormal || events[1].(tf.Data)["transaction_type"] != tf.TransactionInternal {
 		t.Fatal("逐条交易类型不匹配")
 	}
+	sender, subject := events[2].(tf.Data), events[3].(tf.Data)
+	if sender["event_code"] != tf.TronAccountActivate || sender["match_role"] != tf.MatchRoleSender ||
+		subject["match_role"] != tf.MatchRoleSubject ||
+		sender["event"].(tf.Data)["event_data"].(tf.Data)[tf.ActivationFeeSUN] != "1000000" ||
+		subject["event"].(tf.Data)["event_data"].(tf.Data)[tf.ActivationFeeSUN] != nil {
+		t.Fatal("激活费用或角色错误")
+	}
 	if _, err = tf.VerifyWebhook("hook_demo", os.Getenv("TF_WEBHOOK_SECRET"), headers, append(body, 32)); err == nil {
 		t.Fatal("篡改应失败")
 	}

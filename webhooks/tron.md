@@ -8,7 +8,32 @@
 
 **账户激活**　`tron.account.activate`
 
-按 `notification_id` 去重，按 `event.transaction_id` 关联交易。
+同一个 `tron.account.activate` 覆盖两个方向。按每条通知的 `match_role` 判断，`direction` 仍为 `null`。
+
+| match_role | 匹配地址 | 提示 | 激活费用 |
+|---|---|---|---|
+| `sender` | `event.from_address` | 发起激活 | `event.event_data.activation_fee_sun`，以 SUN 表示的十进制字符串 |
+| `subject` | `event.to_address` | 被激活 | 不返回该字段 |
+
+1 TRX = 1,000,000 SUN。激活费不包含转账金额及带宽燃烧费。费用无法可靠拆分时省略字段，缺失不代表零。带宽费见 `tron.resource.consume` 的 `burned_sun`。两端都匹配时，两条通知共享 `event.event_id`。
+
+**如何核对付款方的实际支出**
+
+以一笔向新地址转入 1 TRX 的普通交易为例。假设付款方已订阅下列三项且都满足通知条件，收到的金额按下表分别记账。
+
+| 事件 | 读取位置 | 原始值（SUN） | 折合 TRX |
+|---|---|---:|---:|
+| 转账本金 `tron.trx.expense` | `event.amount_units` | `"1000000"` | 1 |
+| 发起激活 `tron.account.activate` | `event.event_data.activation_fee_sun` | `"1000000"` | 1 |
+| 带宽燃烧 `tron.resource.consume` | `event.event_data.burned_sun`，`resource` 为 `BANDWIDTH` | `"100000"` | 0.1 |
+
+这笔交易的手续费合计 1.1 TRX，连同本金共支出 **2.1 TRX**。不要再加一次回执总手续费。新账户收到 1 TRX，激活费由发起方承担。上述金额仅为示例，请按实际字段值处理，勿将激活费固定为 1 TRX。
+
+**兼容旧订阅**
+
+TRON 仍有 17 个订阅项。已有激活订阅无需修改。若业务只处理新账户，请筛选 `match_role == "subject"`。同一激活事件的两条通知可能分批送达，按 `app_id` 和 `notification_id` 去重。显式创建账户可以确认激活动作，但含多签或备注等额外费用时可能不返回激活费。普通转账仅在回执能可靠识别激活时才产生激活通知。
+
+下面只展示同一笔激活的两个匹配结果，转账和资源消费另有独立事件。
 
 ```json
 {
@@ -16,6 +41,38 @@
   "app_id": "app_5f8384e928dd06f8ced15fc1c86d989d",
   "request_id": "4cac78884ff40305725682a13d50aefe45ca2b95eb4451c42aff1fd42781c6c0",
   "notifications": [
+    {
+      "notification_id": "f24aa4a1f13d05c48cf8e66fc06e22a62b93fddb3a6b02ee1461efb1b8b96cff",
+      "event_code": "tron.account.activate",
+      "transaction_type": "normal",
+      "monitor_id": "monitor_909002a2ef0f0ec96b93371ae8ec9c06",
+      "matched_address": "TBXSw8fM4jpQkGc6zZjsVABFpVN7UvXPdV",
+      "match_role": "sender",
+      "direction": null,
+      "custom_reference": "customer-42",
+      "rule_version": "1",
+      "created_at": "2026-12-01T00:00:02.000Z",
+      "event": {
+        "amount_units": null,
+        "amount_usd": null,
+        "asset_code": null,
+        "block_hash": "e9107e8d4f2bc1048905cb5cf3d1e170f69031c7683129f5f0df034e9f51f543",
+        "block_height": "19",
+        "block_time": "2026-12-01T00:00:00.000Z",
+        "chain": "tron",
+        "decimals": null,
+        "event_data": {
+          "contract_type": "TransferContract",
+          "activation_fee_sun": "1000000"
+        },
+        "event_id": "b300d4a5b744dc8b25ab113b78257500e41639ace744659454b4a6f3cf392dc5",
+        "event_index": "contract:0:activate",
+        "from_address": "TBXSw8fM4jpQkGc6zZjsVABFpVN7UvXPdV",
+        "network": "mainnet",
+        "to_address": "TD5gsCwxykWsLN9aPrq2TAfNjByuZKYp4E",
+        "transaction_id": "3ec0ba19c99b61024c618d33522fecc72c31a8f08028bca05530500fcb7c8227"
+      }
+    },
     {
       "notification_id": "c389ed4b1ece03582f9fd0692681d2c9f71baeeef0bb080d4f5bd94fa85f8273",
       "event_code": "tron.account.activate",
@@ -37,7 +94,7 @@
         "chain": "tron",
         "decimals": null,
         "event_data": {
-          "contract_type": "AccountCreateContract"
+          "contract_type": "TransferContract"
         },
         "event_id": "b300d4a5b744dc8b25ab113b78257500e41639ace744659454b4a6f3cf392dc5",
         "event_index": "contract:0:activate",

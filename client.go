@@ -24,6 +24,10 @@ const (
 	MinIncomeUSD        = "min_income_usd"
 	MinExpenseUSD       = "min_expense_usd"
 	AmountUSD           = "amount_usd"
+	TronAccountActivate = "tron.account.activate"
+	MatchRoleSender     = "sender"
+	MatchRoleSubject    = "subject"
+	ActivationFeeSUN    = "activation_fee_sun"
 	TransactionNormal   = "normal"
 	TransactionInternal = "internal"
 )

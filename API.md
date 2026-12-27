@@ -452,7 +452,7 @@ TON 新增监控时，`display_address` 和 `matched_address` 保留提交时的
 | Bitcoin 收支 | 转入匹配输出，`event_data.vout_index` 是输出序号；转出匹配被花费的输入，读 `vin_index, prev_txid, prev_vout`。支出 1 BTC 并找零 0.7999 BTC 到原地址时，可收到支出 1 和收入 0.7999 两条 |
 | USDT / USDC 授权 | `.approval` 匹配发起方 owner，`.approval_received` 匹配接受方 spender。from_address 为持有人，to_address 为被授权地址，amount_units 是本次授权额度，0 也有效。Solana 可另有 `event_data.delegate` |
 | 冻结／解冻 | 匹配被操作地址，角色 subject。EVM/TRON 使用 `event_data.action` 的 blacklisted / unblacklisted；Solana 使用 frozen / thawed，并含 token_account、authority、mint。TON USDT 的 status、send_locked、receive_locked 表示钱包限制 |
-| TRON 账户 | 激活匹配新账户，event_data.contract_type 标识合约操作；权限变化匹配 owner，event_data 含 owner、actives、witness，保留原权限结构 |
+| TRON 账户 | 激活按 `match_role` 区分 `sender`（发起方）和 `subject`（新账户）。仅发起方可能返回 `event.event_data.activation_fee_sun`，缺失代表金额未知。[查看费用拆分和双向回调](webhooks/tron.md#tron-account-activate)。`event_data.contract_type` 标识合约操作。权限变化匹配 owner，event_data 含 owner、actives、witness，保留原权限结构 |
 | TRON 资源代理／回收、质押／解押／提取 | event_data.contract_type 表示操作，适用时 resource 为 BANDWIDTH、ENERGY 等；抵押或返还的 TRX 金额读 amount_units。代理／回收可分别命中委托方和接收方 |
 | TRON 资源消费 | 同笔交易的带宽与能量分别通知。`receipt_units` 为回执资源数量，`burned_sun` 为该资源燃烧的 SUN，均为十进制字符串。数量为 `"0"` 仍可能产生费用，能量总数可能已含燃烧部分。[三种示例及字段说明](webhooks/tron.md#tron-resource-consume-bandwidth) |
 | Solana 指令 | event_data 可含 program_id、mint、outer_index、inner_index、batch_index。区分主指令和内部指令；代币冻结匹配 token account 的持有人 |
@@ -552,7 +552,7 @@ TON 新增监控时，`display_address` 和 `matched_address` 保留提交时的
 
 | 事件代码 | 通知含义 | 完整回调示例 |
 |---|---|---|
-| `tron.account.activate` | 账户激活 | [查看 JSON](webhooks/tron.md#tron-account-activate) |
+| `tron.account.activate` | 账户激活（`match_role` 区分发起和被激活） | [查看 JSON](webhooks/tron.md#tron-account-activate) |
 | `tron.permission.update` | 权限变化 | [查看 JSON](webhooks/tron.md#tron-permission-update) |
 | `tron.resource.delegate` | 资源代理 | [委托方](webhooks/tron.md#tron-resource-delegate-owner) · [接收方](webhooks/tron.md#tron-resource-delegate-receiver) |
 | `tron.resource.reclaim` | 资源回收 | [委托方](webhooks/tron.md#tron-resource-reclaim-owner) · [接收方](webhooks/tron.md#tron-resource-reclaim-receiver) |
