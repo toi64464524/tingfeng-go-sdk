@@ -9,7 +9,7 @@
 Go 1.21+，仅使用标准库。在业务项目的 Go 模块目录执行以下命令。
 
 ```bash
-go get github.com/toi64464524/tingfeng-go-sdk@ef21ebcde19c53c179116801668a73d1b5cde76a
+go get github.com/toi64464524/tingfeng-go-sdk@250dc81fdfa27d083ab8f5fb12f4b7e3cd5c3d11
 ```
 
 在 Go 文件中使用 `import tf "github.com/toi64464524/tingfeng-go-sdk"`。
@@ -264,6 +264,40 @@ _ = batch // 按 notification_id 入库去重
 1. 核对 `batch.app_id` 与本地应用一致。批次的 `request_id` 用于跟踪一次投递。
 2. 遍历 `notifications`，按应用和 `notification_id` 建唯一约束。写入通知与业务变更应使用同一事务，重复事件跳过。同笔交易可能同时有转入和转出，不能只用交易哈希去重。
 3. 批次全部可靠落库或写入持久队列后返回 HTTP 204。暂时无法保存时返回 5xx。SDK 不保存 nonce 或业务去重记录。
+
+### TRON 账户激活
+
+已有订阅自动覆盖两个方向，不用新增事件码。只关心新账户时，筛选 `match_role == "subject"`。验签并核对应用后，按 `app_id` 和 `notification_id` 去重。两个地址都受监控时，同一激活事件可匹配两条通知，可能分批送达。
+
+| `match_role` | 含义 | 激活费用 |
+|---|---|---|
+| `sender` | 发起激活，匹配付款地址 | 读取 `event.event_data.activation_fee_sun`，单位 SUN，十进制字符串。字段缺失表示无法确认金额 |
+| `subject` | 被激活，匹配新账户 | 不返回激活费 |
+
+[查看完整双向 Webhook 与 2.1 TRX 支出拆分](webhooks/tron.md#tron-account-activate)。以下示例接在上方验签成功之后。
+
+```go
+// 使用标准库 log，tf 为本 SDK 的导入别名。
+items, _ := batch["notifications"].([]any)
+for _, raw := range items {
+    item, ok := raw.(tf.Data)
+    if !ok || item["event_code"] != tf.TronAccountActivate {
+        continue
+    }
+    switch item["match_role"] {
+    case tf.MatchRoleSender:
+        event, _ := item["event"].(tf.Data)
+        data, _ := event["event_data"].(tf.Data)
+        if fee, ok := data[tf.ActivationFeeSUN].(string); ok {
+            log.Printf("发起激活 %s SUN", fee)
+        } else {
+            log.Print("发起激活 费用未知")
+        }
+    case tf.MatchRoleSubject:
+        log.Print("被激活")
+    }
+}
+```
 
 ## 6. 排错
 
