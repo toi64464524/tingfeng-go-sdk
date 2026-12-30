@@ -9,7 +9,7 @@
 Go 1.21+，仅使用标准库。在业务项目的 Go 模块目录执行以下命令。
 
 ```bash
-go get github.com/toi64464524/tingfeng-go-sdk@250dc81fdfa27d083ab8f5fb12f4b7e3cd5c3d11
+go get github.com/toi64464524/tingfeng-go-sdk@0d64e7137fd56c9496424120d0de46082670e513
 ```
 
 在 Go 文件中使用 `import tf "github.com/toi64464524/tingfeng-go-sdk"`。
@@ -264,6 +264,38 @@ _ = batch // 按 notification_id 入库去重
 1. 核对 `batch.app_id` 与本地应用一致。批次的 `request_id` 用于跟踪一次投递。
 2. 遍历 `notifications`，按应用和 `notification_id` 建唯一约束。写入通知与业务变更应使用同一事务，重复事件跳过。同笔交易可能同时有转入和转出，不能只用交易哈希去重。
 3. 批次全部可靠落库或写入持久队列后返回 HTTP 204。暂时无法保存时返回 5xx。SDK 不保存 nonce 或业务去重记录。
+
+### TRON 提取本金和领取奖励
+
+两种操作共用 `tron.staking.withdraw`。验签通过后逐条读取 `event.event_data.withdraw_type`，按 `notification_id` 去重。
+
+| 类型 | 含义 | 回调中的原始金额 | 折算为 TRX |
+|---|---|---|---|
+| `principal` | 提取已到期的解质押本金 | `"2000000000000"` SUN | 2,000,000 |
+| `reward` | 领取投票奖励 | `"26954855371"` SUN | 26,954.855371 |
+
+旧版的本金回调可能没有类型。请参考[合约对照表和两份完整回调](webhooks/tron.md#tron-staking-withdraw)核对 `contract_type`。以下示例保留原始金额，缺失或未知的类型单独输出。
+
+```go
+// 使用标准库 log，tf 为本 SDK 的导入别名。
+items, _ := batch["notifications"].([]any)
+for _, raw := range items {
+    item, _ := raw.(tf.Data)
+    if item["event_code"] != tf.TronStakingWithdraw {
+        continue
+    }
+    event, _ := item["event"].(tf.Data)
+    data, _ := event["event_data"].(tf.Data)
+    label := "未知提取类型"
+    switch data[tf.WithdrawType] {
+    case tf.WithdrawPrincipal:
+        label = "提取本金"
+    case tf.WithdrawReward:
+        label = "领取奖励"
+    }
+    log.Printf("%s %s SUN", label, event["amount_units"])
+}
+```
 
 ### TRON 账户激活
 
