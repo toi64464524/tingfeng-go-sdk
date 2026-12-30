@@ -450,7 +450,7 @@ TON 新增监控时，`display_address` 和 `matched_address` 保留提交时的
 |---|---|
 | 原生币、代币转入／转出 | 分别匹配收款方、付款方。EVM 原生币可含 `event_data.transfer_kind`；代币日志可含 `contract`。同笔交易各条日志独立 |
 | Bitcoin 收支 | 转入匹配输出，`event_data.vout_index` 是输出序号；转出匹配被花费的输入，读 `vin_index, prev_txid, prev_vout`。支出 1 BTC 并找零 0.7999 BTC 到原地址时，可收到支出 1 和收入 0.7999 两条 |
-| USDT / USDC 授权 | `.approval` 匹配发起方 owner，`.approval_received` 匹配接受方 spender。from_address 为持有人，to_address 为被授权地址，amount_units 是本次授权额度，0 也有效。Solana 可另有 `event_data.delegate` |
+| USDT / USDC 授权 | `.approval` 匹配发起方 owner，`.approval_received` 匹配接受方 spender。from_address 为持有人，to_address 为被授权地址，ETH、BSC、TRON 通过 [action 区分授权与撤销](#approval-rules)。Solana 可另有 `event_data.delegate` |
 | 冻结／解冻 | 匹配被操作地址，角色 subject。EVM/TRON 使用 `event_data.action` 的 blacklisted / unblacklisted；Solana 使用 frozen / thawed，并含 token_account、authority、mint。TON USDT 的 status、send_locked、receive_locked 表示钱包限制 |
 | TRON 账户 | 激活按 `match_role` 区分 `sender`（发起方）和 `subject`（新账户）。仅发起方可能返回 `event.event_data.activation_fee_sun`，缺失代表金额未知。[查看费用拆分和双向回调](webhooks/tron.md#tron-account-activate)。`event_data.contract_type` 标识合约操作。权限变化匹配 owner，event_data 含 owner、actives、witness，保留原权限结构 |
 | TRON 资源代理／回收、质押／解押／提取 | event_data.contract_type 表示操作，适用时 resource 为 BANDWIDTH、ENERGY 等；抵押或返还的 TRX 金额读 amount_units。代理／回收可分别命中委托方和接收方 |
@@ -461,7 +461,36 @@ TON 新增监控时，`display_address` 和 `matched_address` 保留提交时的
 
 ### Webhook 完整批次示例
 
-以下批次含一条 BSC 接受授权通知，标识和地址已简写。`amount_units` 为 `"0"` 表示本次授权额度为零，仍需按授权事件处理。
+<a id="approval-rules"></a>
+### 如何区分授权、撤销与代扣
+
+适用于 Ethereum 和 BSC 的 USDT、USDC，以及 TRON 的 USDT。原有订阅事件码不变。先用 `event_code` 和 `match_role` 判断监听哪一方，再读 `event.event_data.action`。两种动作的 `direction` 都是 null。
+
+| 事件码后缀 | 监听角色 | `approve`（正额度） | `revoke`（零额度） |
+|---|---|---|---|
+| `.approval` | `owner`，对应 `event.from_address` | 发起授权 | 撤销授权 |
+| `.approval_received` | `spender`，对应 `event.to_address` | 接受授权 | 授权被撤销 |
+
+`event.amount_units` 是本次设置的额度，以最小单位的十进制字符串返回。按 `decimals` 换算，避免浮点数精度损失。授权本身不计入收支。显式设置为零即归类为撤销，不保证此前有非零额度。历史回调若缺少 `action`，保留为未知，不能凭零值判定主动撤销。双方都匹配时分别处理各自的 `notification_id`。
+
+**哪些 Approval 日志会被过滤？**
+
+- 交易必须成功。成功的 `approve(spender, value)` 或可识别的 EIP-2612 `permit(owner, spender, value, …)` 必须与日志的代币合约、持有人、被授权方、额度完全一致。一次调用最多匹配一条日志。
+- Ethereum 和 BSC 也检查成功调用路径中的内部 `CALL`。合约钱包调用 approve 时，持有人是调用代币合约的钱包。permit 的持有人取自参数，提交交易的人可以是代付者。TRON 只核对顶层 `TriggerSmartContract`，不根据缺少调用参数的内部记录推断授权。
+- 例如代扣前额度为 100，`transferFrom` 划走 100 后合约附带 `Approval(owner, spender, 0)`。该日志不产生授权或撤销通知，也不单独扣次。剩余额度非零时同样过滤。符合监听条件的实际转账仍按收支处理。零金额代扣本身不产生收支通知。
+- 同一交易还包含独立且匹配的显式授权调用时，仍处理该授权。不能因为出现 transferFrom 就丢弃整笔交易。
+
+完整回调示例（每个链接均含授权与撤销两份 JSON）
+
+| 链和币种 | 持有人 | 被授权方 |
+|---|---|---|
+| ETHEREUM USDT | [发起与撤销](webhooks/ethereum.md#ethereum-usdt-approval) | [接受与被撤销](webhooks/ethereum.md#ethereum-usdt-approval_received) |
+| ETHEREUM USDC | [发起与撤销](webhooks/ethereum.md#ethereum-usdc-approval) | [接受与被撤销](webhooks/ethereum.md#ethereum-usdc-approval_received) |
+| BSC USDT | [发起与撤销](webhooks/bsc.md#bsc-usdt-approval) | [接受与被撤销](webhooks/bsc.md#bsc-usdt-approval_received) |
+| BSC USDC | [发起与撤销](webhooks/bsc.md#bsc-usdc-approval) | [接受与被撤销](webhooks/bsc.md#bsc-usdc-approval_received) |
+| TRON USDT | [发起与撤销](webhooks/tron.md#tron-usdt-approval) | [接受与被撤销](webhooks/tron.md#tron-usdt-approval_received) |
+
+以下是 BSC 被授权方收到的撤销通知，标识和地址已简写。事件码仍为 `bsc.usdt.approval_received`，动作是 `revoke`。
 
 ```json
 {
@@ -494,7 +523,8 @@ TON 新增监控时，`display_address` 和 `matched_address` 保留提交时的
         "decimals": 18,
         "asset_code": "bsc.usdt",
         "event_data": {
-          "contract": "<代币合约>"
+          "contract": "<代币合约>",
+          "action": "revoke"
         },
         "amount_usd": null
       },
@@ -537,13 +567,13 @@ TON 新增监控时，`display_address` 和 `matched_address` 保留提交时的
 |---|---|---|
 | `ethereum.eth.income` | ETH转入 | [查看 JSON](webhooks/ethereum.md#ethereum-eth-income) |
 | `ethereum.eth.expense` | ETH转出 | [查看 JSON](webhooks/ethereum.md#ethereum-eth-expense) |
-| `ethereum.usdt.approval` | USDT发起授权 | [查看 JSON](webhooks/ethereum.md#ethereum-usdt-approval) |
-| `ethereum.usdt.approval_received` | USDT接受授权 | [查看 JSON](webhooks/ethereum.md#ethereum-usdt-approval_received) |
+| `ethereum.usdt.approval` | USDT发起或撤销授权 | [查看 JSON](webhooks/ethereum.md#ethereum-usdt-approval) |
+| `ethereum.usdt.approval_received` | USDT接受授权或授权被撤销 | [查看 JSON](webhooks/ethereum.md#ethereum-usdt-approval_received) |
 | `ethereum.usdt.freeze` | USDT冻结／解冻 | [冻结](webhooks/ethereum.md#ethereum-usdt-freeze-lock) · [解冻](webhooks/ethereum.md#ethereum-usdt-freeze-unlock) |
 | `ethereum.usdt.income` | USDT转入 | [查看 JSON](webhooks/ethereum.md#ethereum-usdt-income) |
 | `ethereum.usdt.expense` | USDT转出 | [查看 JSON](webhooks/ethereum.md#ethereum-usdt-expense) |
-| `ethereum.usdc.approval` | USDC发起授权 | [查看 JSON](webhooks/ethereum.md#ethereum-usdc-approval) |
-| `ethereum.usdc.approval_received` | USDC接受授权 | [查看 JSON](webhooks/ethereum.md#ethereum-usdc-approval_received) |
+| `ethereum.usdc.approval` | USDC发起或撤销授权 | [查看 JSON](webhooks/ethereum.md#ethereum-usdc-approval) |
+| `ethereum.usdc.approval_received` | USDC接受授权或授权被撤销 | [查看 JSON](webhooks/ethereum.md#ethereum-usdc-approval_received) |
 | `ethereum.usdc.freeze` | USDC冻结／解冻 | [冻结](webhooks/ethereum.md#ethereum-usdc-freeze-lock) · [解冻](webhooks/ethereum.md#ethereum-usdc-freeze-unlock) |
 | `ethereum.usdc.income` | USDC转入 | [查看 JSON](webhooks/ethereum.md#ethereum-usdc-income) |
 | `ethereum.usdc.expense` | USDC转出 | [查看 JSON](webhooks/ethereum.md#ethereum-usdc-expense) |
@@ -562,8 +592,8 @@ TON 新增监控时，`display_address` 和 `matched_address` 保留提交时的
 | `tron.staking.withdraw` | TRX提取（本金或奖励，按 `event.event_data.withdraw_type` 区分） | [查看 JSON](webhooks/tron.md#tron-staking-withdraw) |
 | `tron.trx.income` | TRX转入 | [查看 JSON](webhooks/tron.md#tron-trx-income) |
 | `tron.trx.expense` | TRX转出 | [查看 JSON](webhooks/tron.md#tron-trx-expense) |
-| `tron.usdt.approval` | USDT发起授权 | [查看 JSON](webhooks/tron.md#tron-usdt-approval) |
-| `tron.usdt.approval_received` | USDT接受授权 | [查看 JSON](webhooks/tron.md#tron-usdt-approval_received) |
+| `tron.usdt.approval` | USDT发起或撤销授权 | [查看 JSON](webhooks/tron.md#tron-usdt-approval) |
+| `tron.usdt.approval_received` | USDT接受授权或授权被撤销 | [查看 JSON](webhooks/tron.md#tron-usdt-approval_received) |
 | `tron.usdt.freeze` | USDT冻结／解冻 | [冻结](webhooks/tron.md#tron-usdt-freeze-lock) · [解冻](webhooks/tron.md#tron-usdt-freeze-unlock) |
 | `tron.usdt.income` | USDT转入 | [查看 JSON](webhooks/tron.md#tron-usdt-income) |
 | `tron.usdt.expense` | USDT转出 | [查看 JSON](webhooks/tron.md#tron-usdt-expense) |
@@ -593,12 +623,12 @@ TON 新增监控时，`display_address` 和 `matched_address` 保留提交时的
 |---|---|---|
 | `bsc.bnb.income` | BNB转入 | [查看 JSON](webhooks/bsc.md#bsc-bnb-income) |
 | `bsc.bnb.expense` | BNB转出 | [查看 JSON](webhooks/bsc.md#bsc-bnb-expense) |
-| `bsc.usdt.approval` | USDT发起授权 | [查看 JSON](webhooks/bsc.md#bsc-usdt-approval) |
-| `bsc.usdt.approval_received` | USDT接受授权 | [查看 JSON](webhooks/bsc.md#bsc-usdt-approval_received) |
+| `bsc.usdt.approval` | USDT发起或撤销授权 | [查看 JSON](webhooks/bsc.md#bsc-usdt-approval) |
+| `bsc.usdt.approval_received` | USDT接受授权或授权被撤销 | [查看 JSON](webhooks/bsc.md#bsc-usdt-approval_received) |
 | `bsc.usdt.income` | USDT转入 | [查看 JSON](webhooks/bsc.md#bsc-usdt-income) |
 | `bsc.usdt.expense` | USDT转出 | [查看 JSON](webhooks/bsc.md#bsc-usdt-expense) |
-| `bsc.usdc.approval` | USDC发起授权 | [查看 JSON](webhooks/bsc.md#bsc-usdc-approval) |
-| `bsc.usdc.approval_received` | USDC接受授权 | [查看 JSON](webhooks/bsc.md#bsc-usdc-approval_received) |
+| `bsc.usdc.approval` | USDC发起或撤销授权 | [查看 JSON](webhooks/bsc.md#bsc-usdc-approval) |
+| `bsc.usdc.approval_received` | USDC接受授权或授权被撤销 | [查看 JSON](webhooks/bsc.md#bsc-usdc-approval_received) |
 | `bsc.usdc.income` | USDC转入 | [查看 JSON](webhooks/bsc.md#bsc-usdc-income) |
 | `bsc.usdc.expense` | USDC转出 | [查看 JSON](webhooks/bsc.md#bsc-usdc-expense) |
 

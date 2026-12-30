@@ -100,9 +100,11 @@
 
 ## bsc-usdt-approval
 
-**USDT发起授权**　`bsc.usdt.approval`
+**USDT · 持有人**　`bsc.usdt.approval`
 
-监控的是持有人（发起方）。`amount_units` 是授权额度，零额度同样有效。
+[授权判定与 transferFrom 过滤规则](../API.md#approval-rules)
+
+**发起授权 · approve**　额度设为 100 USDT。
 
 ```json
 {
@@ -122,7 +124,7 @@
       "rule_version": "1",
       "created_at": "2026-12-01T00:00:02.000Z",
       "event": {
-        "amount_units": "0",
+        "amount_units": "100000000000000000000",
         "amount_usd": null,
         "asset_code": "bsc.usdt",
         "block_hash": "0x8bd6d53a2f98c724fbe73d4404a7e00713fe83e561e945a290f894d837d137f6",
@@ -131,7 +133,8 @@
         "chain": "bsc",
         "decimals": 18,
         "event_data": {
-          "contract": "0x55d398326f99059ff775485246999027b3197955"
+          "contract": "0x55d398326f99059ff775485246999027b3197955",
+          "action": "approve"
         },
         "event_id": "73ba0c4380a4aa728a3df87be80393bcee39d85e507bacd74eb5121a4876367a",
         "event_index": "log:1",
@@ -145,11 +148,57 @@
 }
 ```
 
+**撤销授权 · revoke**　额度设为 0 USDT。
+
+```json
+{
+  "schema_version": 1,
+  "app_id": "app_caa27462c6b21f8bce85cb9da4b7aeb9",
+  "request_id": "0b4d2e2d24438d1d8dc1e19d90e91659ef8b7f2f7bb5f1c0ea20c5f7731d2e36",
+  "notifications": [
+    {
+      "notification_id": "22cfb13905de856fbca9f1b1359a52d0f710b4002a9a44eba494c57cd246df0a",
+      "event_code": "bsc.usdt.approval",
+      "transaction_type": "normal",
+      "monitor_id": "monitor_f6a9af5ca1943209ba85fa32955b2d57",
+      "matched_address": "0x1111111111111111111111111111111111111111",
+      "match_role": "owner",
+      "direction": null,
+      "custom_reference": "customer-42",
+      "rule_version": "1",
+      "created_at": "2026-12-01T00:00:02.000Z",
+      "event": {
+        "amount_units": "0",
+        "amount_usd": null,
+        "asset_code": "bsc.usdt",
+        "block_hash": "0x8bd6d53a2f98c724fbe73d4404a7e00713fe83e561e945a290f894d837d137f6",
+        "block_height": "100",
+        "block_time": "2026-12-01T00:00:00.000Z",
+        "chain": "bsc",
+        "decimals": 18,
+        "event_data": {
+          "contract": "0x55d398326f99059ff775485246999027b3197955",
+          "action": "revoke"
+        },
+        "event_id": "4ff43df85b5fbef66484927ad958253763dc80cd6dfea18130da34ee7a16d2f9",
+        "event_index": "log:1",
+        "from_address": "0x1111111111111111111111111111111111111111",
+        "network": "mainnet",
+        "to_address": "0x3333333333333333333333333333333333333333",
+        "transaction_id": "0x54ef2b3d1a2a0c796384047262d69462a09d89898c4e72061d27e234b5cd9d15"
+      }
+    }
+  ]
+}
+```
+
 ## bsc-usdt-approval_received
 
-**USDT接受授权**　`bsc.usdt.approval_received`
+**USDT · 被授权方**　`bsc.usdt.approval_received`
 
-监控的是被授权的地址（接受方）。`amount_units` 是授权额度，零额度同样有效。
+[授权判定与 transferFrom 过滤规则](../API.md#approval-rules)
+
+**接受授权 · approve**　额度设为 100 USDT。
 
 ```json
 {
@@ -169,6 +218,50 @@
       "rule_version": "1",
       "created_at": "2026-12-01T00:00:02.000Z",
       "event": {
+        "amount_units": "100000000000000000000",
+        "amount_usd": null,
+        "asset_code": "bsc.usdt",
+        "block_hash": "0x8bd6d53a2f98c724fbe73d4404a7e00713fe83e561e945a290f894d837d137f6",
+        "block_height": "100",
+        "block_time": "2026-12-01T00:00:00.000Z",
+        "chain": "bsc",
+        "decimals": 18,
+        "event_data": {
+          "contract": "0x55d398326f99059ff775485246999027b3197955",
+          "action": "approve"
+        },
+        "event_id": "73ba0c4380a4aa728a3df87be80393bcee39d85e507bacd74eb5121a4876367a",
+        "event_index": "log:1",
+        "from_address": "0x1111111111111111111111111111111111111111",
+        "network": "mainnet",
+        "to_address": "0x3333333333333333333333333333333333333333",
+        "transaction_id": "0x74d651c26c2420e2884e785d6b55e2061d3b5fa5f225750000edc1451f258f9f"
+      }
+    }
+  ]
+}
+```
+
+**授权被撤销 · revoke**　额度设为 0 USDT。
+
+```json
+{
+  "schema_version": 1,
+  "app_id": "app_caa27462c6b21f8bce85cb9da4b7aeb9",
+  "request_id": "d50eb1061e32f33aea8e7d6f299b24dcd581484178bdc00f0164a078bc3dc2af",
+  "notifications": [
+    {
+      "notification_id": "02d9cf08338facc12b097e679ba400b2d1802071fc697ddcf5e9932b972c3f2d",
+      "event_code": "bsc.usdt.approval_received",
+      "transaction_type": "normal",
+      "monitor_id": "monitor_3e709c2492eafa919a113503fed4b329",
+      "matched_address": "0x3333333333333333333333333333333333333333",
+      "match_role": "spender",
+      "direction": null,
+      "custom_reference": "customer-42",
+      "rule_version": "1",
+      "created_at": "2026-12-01T00:00:02.000Z",
+      "event": {
         "amount_units": "0",
         "amount_usd": null,
         "asset_code": "bsc.usdt",
@@ -178,14 +271,15 @@
         "chain": "bsc",
         "decimals": 18,
         "event_data": {
-          "contract": "0x55d398326f99059ff775485246999027b3197955"
+          "contract": "0x55d398326f99059ff775485246999027b3197955",
+          "action": "revoke"
         },
-        "event_id": "73ba0c4380a4aa728a3df87be80393bcee39d85e507bacd74eb5121a4876367a",
+        "event_id": "c3f71b6b7fbffe4ef4aefcb41cb7de17f0e63ba31c70abd712c7407e6049c3d1",
         "event_index": "log:1",
         "from_address": "0x1111111111111111111111111111111111111111",
         "network": "mainnet",
         "to_address": "0x3333333333333333333333333333333333333333",
-        "transaction_id": "0x74d651c26c2420e2884e785d6b55e2061d3b5fa5f225750000edc1451f258f9f"
+        "transaction_id": "0x7a7d7fee0fcfde92bf5f518b4a820eeed6d37e9ce0002a8254b539ab46a2a114"
       }
     }
   ]
@@ -288,9 +382,11 @@
 
 ## bsc-usdc-approval
 
-**USDC发起授权**　`bsc.usdc.approval`
+**USDC · 持有人**　`bsc.usdc.approval`
 
-监控的是持有人（发起方）。`amount_units` 是授权额度，零额度同样有效。
+[授权判定与 transferFrom 过滤规则](../API.md#approval-rules)
+
+**发起授权 · approve**　额度设为 100 USDC。
 
 ```json
 {
@@ -310,7 +406,7 @@
       "rule_version": "1",
       "created_at": "2026-12-01T00:00:02.000Z",
       "event": {
-        "amount_units": "17",
+        "amount_units": "100000000000000000000",
         "amount_usd": null,
         "asset_code": "bsc.usdc",
         "block_hash": "0x5631cff325e264978390d54b1a05eaf0392eeffee0983a83926806a744076203",
@@ -319,7 +415,8 @@
         "chain": "bsc",
         "decimals": 18,
         "event_data": {
-          "contract": "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d"
+          "contract": "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d",
+          "action": "approve"
         },
         "event_id": "b67345c991db848a60f7dca67a445e72e82861b875978862b57c3619ad9a4f97",
         "event_index": "log:0",
@@ -333,11 +430,57 @@
 }
 ```
 
+**撤销授权 · revoke**　额度设为 0 USDC。
+
+```json
+{
+  "schema_version": 1,
+  "app_id": "app_caa27462c6b21f8bce85cb9da4b7aeb9",
+  "request_id": "aae8dbf8fe01a29debf97534c2de994fa324cf4f4221fe7b9ef13de8d671adbb",
+  "notifications": [
+    {
+      "notification_id": "ab074d609a566ba888adbff9b9ec493bb8464727f2b620bbcb10abec94743833",
+      "event_code": "bsc.usdc.approval",
+      "transaction_type": "normal",
+      "monitor_id": "monitor_f6a9af5ca1943209ba85fa32955b2d57",
+      "matched_address": "0x1111111111111111111111111111111111111111",
+      "match_role": "owner",
+      "direction": null,
+      "custom_reference": "customer-42",
+      "rule_version": "1",
+      "created_at": "2026-12-01T00:00:02.000Z",
+      "event": {
+        "amount_units": "0",
+        "amount_usd": null,
+        "asset_code": "bsc.usdc",
+        "block_hash": "0x5631cff325e264978390d54b1a05eaf0392eeffee0983a83926806a744076203",
+        "block_height": "19",
+        "block_time": "2026-12-01T00:00:00.000Z",
+        "chain": "bsc",
+        "decimals": 18,
+        "event_data": {
+          "contract": "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d",
+          "action": "revoke"
+        },
+        "event_id": "250d6995abf7fe54aa9bed3bdb872f9efd1eaa8e1c8a85401add0ec67da655c9",
+        "event_index": "log:0",
+        "from_address": "0x1111111111111111111111111111111111111111",
+        "network": "mainnet",
+        "to_address": "0x2222222222222222222222222222222222222222",
+        "transaction_id": "0x403e98cb6f9f1d35f5ae9bfa7bbffea5564bfcd85df6d3972a5762271561f20a"
+      }
+    }
+  ]
+}
+```
+
 ## bsc-usdc-approval_received
 
-**USDC接受授权**　`bsc.usdc.approval_received`
+**USDC · 被授权方**　`bsc.usdc.approval_received`
 
-监控的是被授权的地址（接受方）。`amount_units` 是授权额度，零额度同样有效。
+[授权判定与 transferFrom 过滤规则](../API.md#approval-rules)
+
+**接受授权 · approve**　额度设为 100 USDC。
 
 ```json
 {
@@ -357,7 +500,7 @@
       "rule_version": "1",
       "created_at": "2026-12-01T00:00:02.000Z",
       "event": {
-        "amount_units": "17",
+        "amount_units": "100000000000000000000",
         "amount_usd": null,
         "asset_code": "bsc.usdc",
         "block_hash": "0x5631cff325e264978390d54b1a05eaf0392eeffee0983a83926806a744076203",
@@ -366,7 +509,8 @@
         "chain": "bsc",
         "decimals": 18,
         "event_data": {
-          "contract": "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d"
+          "contract": "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d",
+          "action": "approve"
         },
         "event_id": "b67345c991db848a60f7dca67a445e72e82861b875978862b57c3619ad9a4f97",
         "event_index": "log:0",
@@ -374,6 +518,50 @@
         "network": "mainnet",
         "to_address": "0x2222222222222222222222222222222222222222",
         "transaction_id": "0x1608eb69ee483dfad9cec9b00abd45e8c8122ad8ffd17e670b0be910b56c357c"
+      }
+    }
+  ]
+}
+```
+
+**授权被撤销 · revoke**　额度设为 0 USDC。
+
+```json
+{
+  "schema_version": 1,
+  "app_id": "app_caa27462c6b21f8bce85cb9da4b7aeb9",
+  "request_id": "bb2a6136a98b44314d56323d5cf7587dd5761f71ac5cc03064bce355fadf685d",
+  "notifications": [
+    {
+      "notification_id": "4233bad0fb2252721571f99483e55bda6ac133cd93eeb47a3b1f4fa1dab27027",
+      "event_code": "bsc.usdc.approval_received",
+      "transaction_type": "normal",
+      "monitor_id": "monitor_8b1f83ef9bd2f45b89f0cfbccf03da97",
+      "matched_address": "0x2222222222222222222222222222222222222222",
+      "match_role": "spender",
+      "direction": null,
+      "custom_reference": "customer-42",
+      "rule_version": "1",
+      "created_at": "2026-12-01T00:00:02.000Z",
+      "event": {
+        "amount_units": "0",
+        "amount_usd": null,
+        "asset_code": "bsc.usdc",
+        "block_hash": "0x5631cff325e264978390d54b1a05eaf0392eeffee0983a83926806a744076203",
+        "block_height": "19",
+        "block_time": "2026-12-01T00:00:00.000Z",
+        "chain": "bsc",
+        "decimals": 18,
+        "event_data": {
+          "contract": "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d",
+          "action": "revoke"
+        },
+        "event_id": "8b19e3cacc2ececf8c9b8e6c32a835b6eb52d7977ae8de4842c3f978ab9a099b",
+        "event_index": "log:0",
+        "from_address": "0x1111111111111111111111111111111111111111",
+        "network": "mainnet",
+        "to_address": "0x2222222222222222222222222222222222222222",
+        "transaction_id": "0x212400dc3e82717d7542cfd78825f0a645695eb3fec7d0b4080c661bfa0ae647"
       }
     }
   ]

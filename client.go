@@ -32,6 +32,11 @@ const (
 	WithdrawType        = "withdraw_type"
 	WithdrawPrincipal   = "principal"
 	WithdrawReward      = "reward"
+	ApprovalAction      = "action"
+	ApprovalApprove     = "approve"
+	ApprovalRevoke      = "revoke"
+	MatchRoleOwner      = "owner"
+	MatchRoleSpender    = "spender"
 	TransactionNormal   = "normal"
 	TransactionInternal = "internal"
 )

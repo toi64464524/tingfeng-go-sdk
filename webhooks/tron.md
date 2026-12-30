@@ -760,9 +760,11 @@ TRON 仍有 17 个订阅项。已有激活订阅无需修改。若业务只处�
 
 ## tron-usdt-approval
 
-**USDT发起授权**　`tron.usdt.approval`
+**USDT · 持有人**　`tron.usdt.approval`
 
-监控的是持有人（发起方）。`amount_units` 是授权额度，零额度同样有效。
+[授权判定与 transferFrom 过滤规则](../API.md#approval-rules)
+
+**发起授权 · approve**　额度设为 100 USDT。
 
 ```json
 {
@@ -782,7 +784,7 @@ TRON 仍有 17 个订阅项。已有激活订阅无需修改。若业务只处�
       "rule_version": "1",
       "created_at": "2026-12-01T00:00:02.000Z",
       "event": {
-        "amount_units": "255",
+        "amount_units": "100000000",
         "amount_usd": null,
         "asset_code": "tron.usdt",
         "block_hash": "5549bb1d126fc9d3f7b0731499bd8e1b6ef4128fc4e6c80476ce26072d8a4a2f",
@@ -791,7 +793,8 @@ TRON 仍有 17 个订阅项。已有激活订阅无需修改。若业务只处�
         "chain": "tron",
         "decimals": 6,
         "event_data": {
-          "contract": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
+          "contract": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+          "action": "approve"
         },
         "event_id": "bd88cb367a34513a641032b6f9ccfa917cbc249a4e1c94079e97259d2852e709",
         "event_index": "log:0",
@@ -805,11 +808,57 @@ TRON 仍有 17 个订阅项。已有激活订阅无需修改。若业务只处�
 }
 ```
 
+**撤销授权 · revoke**　额度设为 0 USDT。
+
+```json
+{
+  "schema_version": 1,
+  "app_id": "app_5f8384e928dd06f8ced15fc1c86d989d",
+  "request_id": "417df32e3d2fd3cd7615a2bc0e5e017b27e31dcbf9cf8006b0e39041c531f245",
+  "notifications": [
+    {
+      "notification_id": "96825781aae9cbfbc178f6e72b8409fa6c980e77491369b6e3a69056496d6045",
+      "event_code": "tron.usdt.approval",
+      "transaction_type": "normal",
+      "monitor_id": "monitor_c1286d14f21dd3c63c37058817f80216",
+      "matched_address": "TBXSw8fM4jpQkGc6zZjsVABFpVN7UvXPdV",
+      "match_role": "owner",
+      "direction": null,
+      "custom_reference": "customer-42",
+      "rule_version": "1",
+      "created_at": "2026-12-01T00:00:02.000Z",
+      "event": {
+        "amount_units": "0",
+        "amount_usd": null,
+        "asset_code": "tron.usdt",
+        "block_hash": "5549bb1d126fc9d3f7b0731499bd8e1b6ef4128fc4e6c80476ce26072d8a4a2f",
+        "block_height": "100",
+        "block_time": "2026-12-01T00:00:00.000Z",
+        "chain": "tron",
+        "decimals": 6,
+        "event_data": {
+          "contract": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+          "action": "revoke"
+        },
+        "event_id": "9b4c90c6b5ee4da84cb12319891656d69a42281687fb558e7097b1cd9d3918c8",
+        "event_index": "log:0",
+        "from_address": "TBXSw8fM4jpQkGc6zZjsVABFpVN7UvXPdV",
+        "network": "mainnet",
+        "to_address": "TD5gsCwxykWsLN9aPrq2TAfNjByuZKYp4E",
+        "transaction_id": "a255d760632a94a857e25ae6714bf00ff04a23225a4207ba87a00ecbaada9d76"
+      }
+    }
+  ]
+}
+```
+
 ## tron-usdt-approval_received
 
-**USDT接受授权**　`tron.usdt.approval_received`
+**USDT · 被授权方**　`tron.usdt.approval_received`
 
-监控的是被授权的地址（接受方）。`amount_units` 是授权额度，零额度同样有效。
+[授权判定与 transferFrom 过滤规则](../API.md#approval-rules)
+
+**接受授权 · approve**　额度设为 100 USDT。
 
 ```json
 {
@@ -829,7 +878,7 @@ TRON 仍有 17 个订阅项。已有激活订阅无需修改。若业务只处�
       "rule_version": "1",
       "created_at": "2026-12-01T00:00:02.000Z",
       "event": {
-        "amount_units": "255",
+        "amount_units": "100000000",
         "amount_usd": null,
         "asset_code": "tron.usdt",
         "block_hash": "5549bb1d126fc9d3f7b0731499bd8e1b6ef4128fc4e6c80476ce26072d8a4a2f",
@@ -838,7 +887,8 @@ TRON 仍有 17 个订阅项。已有激活订阅无需修改。若业务只处�
         "chain": "tron",
         "decimals": 6,
         "event_data": {
-          "contract": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
+          "contract": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+          "action": "approve"
         },
         "event_id": "bd88cb367a34513a641032b6f9ccfa917cbc249a4e1c94079e97259d2852e709",
         "event_index": "log:0",
@@ -846,6 +896,50 @@ TRON 仍有 17 个订阅项。已有激活订阅无需修改。若业务只处�
         "network": "mainnet",
         "to_address": "TD5gsCwxykWsLN9aPrq2TAfNjByuZKYp4E",
         "transaction_id": "58193e844a76f0ff7efb7c134c89484db67cbe333ed6c4271268ba3dc5ff79df"
+      }
+    }
+  ]
+}
+```
+
+**授权被撤销 · revoke**　额度设为 0 USDT。
+
+```json
+{
+  "schema_version": 1,
+  "app_id": "app_5f8384e928dd06f8ced15fc1c86d989d",
+  "request_id": "be2cf58e96e78fe6d32c359b78eb48f6a85a0da12c6eae3707a45b9a568519cb",
+  "notifications": [
+    {
+      "notification_id": "939b66288f416dc686cd6998e7add460acf6c65a1e7f45930630ceb5ab29b725",
+      "event_code": "tron.usdt.approval_received",
+      "transaction_type": "normal",
+      "monitor_id": "monitor_4d8960a91ec6c95e1f682a7026ed3e3b",
+      "matched_address": "TD5gsCwxykWsLN9aPrq2TAfNjByuZKYp4E",
+      "match_role": "spender",
+      "direction": null,
+      "custom_reference": "customer-42",
+      "rule_version": "1",
+      "created_at": "2026-12-01T00:00:02.000Z",
+      "event": {
+        "amount_units": "0",
+        "amount_usd": null,
+        "asset_code": "tron.usdt",
+        "block_hash": "5549bb1d126fc9d3f7b0731499bd8e1b6ef4128fc4e6c80476ce26072d8a4a2f",
+        "block_height": "100",
+        "block_time": "2026-12-01T00:00:00.000Z",
+        "chain": "tron",
+        "decimals": 6,
+        "event_data": {
+          "contract": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+          "action": "revoke"
+        },
+        "event_id": "32333c050ba14da1cc933c7b301dcde73351a7f4a14fd34af2bed2138cf24c1e",
+        "event_index": "log:0",
+        "from_address": "TBXSw8fM4jpQkGc6zZjsVABFpVN7UvXPdV",
+        "network": "mainnet",
+        "to_address": "TD5gsCwxykWsLN9aPrq2TAfNjByuZKYp4E",
+        "transaction_id": "9dcaa9639791189d0314e7c4758c0e057340e57843b44f0a441b8bef907f8d0b"
       }
     }
   ]

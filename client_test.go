@@ -131,6 +131,19 @@ func TestContract(t *testing.T) {
 	}
 	sender, subject := events[2].(tf.Data), events[3].(tf.Data)
 	principal, reward := events[4].(tf.Data), events[5].(tf.Data)
+	for i, raw := range events[6:] {
+		item := raw.(tf.Data)
+		role, action := tf.MatchRoleOwner, tf.ApprovalApprove
+		if i >= 2 {
+			role = tf.MatchRoleSpender
+		}
+		if i%2 == 1 {
+			action = tf.ApprovalRevoke
+		}
+		if item["match_role"] != role || item["event"].(tf.Data)["event_data"].(tf.Data)[tf.ApprovalAction] != action {
+			t.Fatal("授权角色或动作错误")
+		}
+	}
 	if reward["event_code"] != tf.TronStakingWithdraw ||
 		principal["event"].(tf.Data)["event_data"].(tf.Data)[tf.WithdrawType] != tf.WithdrawPrincipal ||
 		reward["event"].(tf.Data)["event_data"].(tf.Data)[tf.WithdrawType] != tf.WithdrawReward ||

@@ -96,6 +96,12 @@ if __name__ == "__main__":
         section = sample.split("## tron-staking-withdraw", 1)[1].split("## tron-trx-income", 1)[0]
         for chunk in section.split("```json")[1:]:
             payload["notifications"].extend(json.loads(chunk.split("```", 1)[0])["notifications"])
+        # 从手册读取双方的授权与撤销回调，一起验签。
+        for suffix in ("approval", "approval_received"):
+            section = sample.split("## tron-usdt-" + suffix + "\n", 1)[1].split("\n## ", 1)[0]
+            for chunk in section.split("```json")[1:]:
+                payload["notifications"].extend(json.loads(chunk.split("```", 1)[0])["notifications"])
+        assert len(payload["notifications"]) == 10, "授权示例数量不符"
         body = json.dumps(payload, separators=(",", ":"))
         ts, nonce = str(int(time.time())), secrets.token_hex(16)
         sig = sign(secret, "\n".join(("v1",ts,nonce,hash_body(body.encode()))))

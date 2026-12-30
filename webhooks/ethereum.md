@@ -100,9 +100,11 @@
 
 ## ethereum-usdt-approval
 
-**USDT发起授权**　`ethereum.usdt.approval`
+**USDT · 持有人**　`ethereum.usdt.approval`
 
-监控的是持有人（发起方）。`amount_units` 是授权额度，零额度同样有效。
+[授权判定与 transferFrom 过滤规则](../API.md#approval-rules)
+
+**发起授权 · approve**　额度设为 100 USDT。
 
 ```json
 {
@@ -122,7 +124,7 @@
       "rule_version": "1",
       "created_at": "2026-12-01T00:00:02.000Z",
       "event": {
-        "amount_units": "0",
+        "amount_units": "100000000",
         "amount_usd": null,
         "asset_code": "ethereum.usdt",
         "block_hash": "0xbcadddc9f6cfe6f231705f75762186e9c952b82f367ebd8f668f8d2550b42408",
@@ -131,7 +133,8 @@
         "chain": "ethereum",
         "decimals": 6,
         "event_data": {
-          "contract": "0xdac17f958d2ee523a2206206994597c13d831ec7"
+          "contract": "0xdac17f958d2ee523a2206206994597c13d831ec7",
+          "action": "approve"
         },
         "event_id": "a38ed695bce4dfb31e7bf0121e1099dc20c16391415c96a73cf962b46ce51c8b",
         "event_index": "log:1",
@@ -145,11 +148,57 @@
 }
 ```
 
+**撤销授权 · revoke**　额度设为 0 USDT。
+
+```json
+{
+  "schema_version": 1,
+  "app_id": "app_ec3cd8705c36add1d5edaa9a23bce606",
+  "request_id": "d550f56f65d4c9a4b0f6a7e7699407c3658b13d892f60e8aa9b9331f516d6e0f",
+  "notifications": [
+    {
+      "notification_id": "5acab862d11ed8c10d6ca4364cc8b9c4bbec8e2564a6bf4aa3b7312030ad8010",
+      "event_code": "ethereum.usdt.approval",
+      "transaction_type": "normal",
+      "monitor_id": "monitor_87f0dcfe7b542b7d191d41fa3c9ecbe5",
+      "matched_address": "0x1111111111111111111111111111111111111111",
+      "match_role": "owner",
+      "direction": null,
+      "custom_reference": "customer-42",
+      "rule_version": "1",
+      "created_at": "2026-12-01T00:00:02.000Z",
+      "event": {
+        "amount_units": "0",
+        "amount_usd": null,
+        "asset_code": "ethereum.usdt",
+        "block_hash": "0xbcadddc9f6cfe6f231705f75762186e9c952b82f367ebd8f668f8d2550b42408",
+        "block_height": "100",
+        "block_time": "2026-12-01T00:00:00.000Z",
+        "chain": "ethereum",
+        "decimals": 6,
+        "event_data": {
+          "contract": "0xdac17f958d2ee523a2206206994597c13d831ec7",
+          "action": "revoke"
+        },
+        "event_id": "03014e28be643a31ffbc5518c6cf4f7538cda5304b51d50e73376f2ea03c85ec",
+        "event_index": "log:1",
+        "from_address": "0x1111111111111111111111111111111111111111",
+        "network": "mainnet",
+        "to_address": "0x3333333333333333333333333333333333333333",
+        "transaction_id": "0x6fdd68a85055224320eed1ca4c9405f9965c8e7e0757713e19829bc1d36d5361"
+      }
+    }
+  ]
+}
+```
+
 ## ethereum-usdt-approval_received
 
-**USDT接受授权**　`ethereum.usdt.approval_received`
+**USDT · 被授权方**　`ethereum.usdt.approval_received`
 
-监控的是被授权的地址（接受方）。`amount_units` 是授权额度，零额度同样有效。
+[授权判定与 transferFrom 过滤规则](../API.md#approval-rules)
+
+**接受授权 · approve**　额度设为 100 USDT。
 
 ```json
 {
@@ -169,6 +218,50 @@
       "rule_version": "1",
       "created_at": "2026-12-01T00:00:02.000Z",
       "event": {
+        "amount_units": "100000000",
+        "amount_usd": null,
+        "asset_code": "ethereum.usdt",
+        "block_hash": "0xbcadddc9f6cfe6f231705f75762186e9c952b82f367ebd8f668f8d2550b42408",
+        "block_height": "100",
+        "block_time": "2026-12-01T00:00:00.000Z",
+        "chain": "ethereum",
+        "decimals": 6,
+        "event_data": {
+          "contract": "0xdac17f958d2ee523a2206206994597c13d831ec7",
+          "action": "approve"
+        },
+        "event_id": "a38ed695bce4dfb31e7bf0121e1099dc20c16391415c96a73cf962b46ce51c8b",
+        "event_index": "log:1",
+        "from_address": "0x1111111111111111111111111111111111111111",
+        "network": "mainnet",
+        "to_address": "0x3333333333333333333333333333333333333333",
+        "transaction_id": "0x7c02dca44ea11f6560795ddf051f2d89ad49a16b93414f08a0cb29fdda6e5a2d"
+      }
+    }
+  ]
+}
+```
+
+**授权被撤销 · revoke**　额度设为 0 USDT。
+
+```json
+{
+  "schema_version": 1,
+  "app_id": "app_ec3cd8705c36add1d5edaa9a23bce606",
+  "request_id": "7d5e4f830e83709382213936bba04e97606903bb63c862cf0fa51cf098ba225b",
+  "notifications": [
+    {
+      "notification_id": "fc9e00a6d11668b8e25194d2414d629e805b227ce4b1045b15e9fb3084a59bab",
+      "event_code": "ethereum.usdt.approval_received",
+      "transaction_type": "normal",
+      "monitor_id": "monitor_5e3500fbe467a5550a153fbe46351e5b",
+      "matched_address": "0x3333333333333333333333333333333333333333",
+      "match_role": "spender",
+      "direction": null,
+      "custom_reference": "customer-42",
+      "rule_version": "1",
+      "created_at": "2026-12-01T00:00:02.000Z",
+      "event": {
         "amount_units": "0",
         "amount_usd": null,
         "asset_code": "ethereum.usdt",
@@ -178,14 +271,15 @@
         "chain": "ethereum",
         "decimals": 6,
         "event_data": {
-          "contract": "0xdac17f958d2ee523a2206206994597c13d831ec7"
+          "contract": "0xdac17f958d2ee523a2206206994597c13d831ec7",
+          "action": "revoke"
         },
-        "event_id": "a38ed695bce4dfb31e7bf0121e1099dc20c16391415c96a73cf962b46ce51c8b",
+        "event_id": "1c1b081b59eb5c38be91396732aaedcae27f4a85fa7c293dd86d2395bc014e87",
         "event_index": "log:1",
         "from_address": "0x1111111111111111111111111111111111111111",
         "network": "mainnet",
         "to_address": "0x3333333333333333333333333333333333333333",
-        "transaction_id": "0x7c02dca44ea11f6560795ddf051f2d89ad49a16b93414f08a0cb29fdda6e5a2d"
+        "transaction_id": "0x4e1ef1c821cd53f857235073ab7e29d96ced1f51a6d94efafa71b17c2e4f9ca0"
       }
     }
   ]
@@ -384,9 +478,11 @@
 
 ## ethereum-usdc-approval
 
-**USDC发起授权**　`ethereum.usdc.approval`
+**USDC · 持有人**　`ethereum.usdc.approval`
 
-监控的是持有人（发起方）。`amount_units` 是授权额度，零额度同样有效。
+[授权判定与 transferFrom 过滤规则](../API.md#approval-rules)
+
+**发起授权 · approve**　额度设为 100 USDC。
 
 ```json
 {
@@ -406,7 +502,7 @@
       "rule_version": "1",
       "created_at": "2026-12-01T00:00:02.000Z",
       "event": {
-        "amount_units": "17",
+        "amount_units": "100000000",
         "amount_usd": null,
         "asset_code": "ethereum.usdc",
         "block_hash": "0x1417ecaec75039599f2a8deab60fb620c8e078e5a6555db16d46e440450707bf",
@@ -415,7 +511,8 @@
         "chain": "ethereum",
         "decimals": 6,
         "event_data": {
-          "contract": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"
+          "contract": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+          "action": "approve"
         },
         "event_id": "d494de4bc281b34efd5504355f6895447f5a54c1e433910fb57d12f1c7d5a6ce",
         "event_index": "log:0",
@@ -429,11 +526,57 @@
 }
 ```
 
+**撤销授权 · revoke**　额度设为 0 USDC。
+
+```json
+{
+  "schema_version": 1,
+  "app_id": "app_ec3cd8705c36add1d5edaa9a23bce606",
+  "request_id": "84d392b58c3419f49cf01d93038e20ccee82d394a42d8d97dd6504eb39f64def",
+  "notifications": [
+    {
+      "notification_id": "983541e8f2fc23b2630af9957e88bfa95c35844a6928bf5400a536974aee3ef2",
+      "event_code": "ethereum.usdc.approval",
+      "transaction_type": "normal",
+      "monitor_id": "monitor_87f0dcfe7b542b7d191d41fa3c9ecbe5",
+      "matched_address": "0x1111111111111111111111111111111111111111",
+      "match_role": "owner",
+      "direction": null,
+      "custom_reference": "customer-42",
+      "rule_version": "1",
+      "created_at": "2026-12-01T00:00:02.000Z",
+      "event": {
+        "amount_units": "0",
+        "amount_usd": null,
+        "asset_code": "ethereum.usdc",
+        "block_hash": "0x1417ecaec75039599f2a8deab60fb620c8e078e5a6555db16d46e440450707bf",
+        "block_height": "19",
+        "block_time": "2026-12-01T00:00:00.000Z",
+        "chain": "ethereum",
+        "decimals": 6,
+        "event_data": {
+          "contract": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+          "action": "revoke"
+        },
+        "event_id": "869acf76d9d18592d310834be4b89d74fe70ac6f9ac964793b72a1ddf7865937",
+        "event_index": "log:0",
+        "from_address": "0x1111111111111111111111111111111111111111",
+        "network": "mainnet",
+        "to_address": "0x2222222222222222222222222222222222222222",
+        "transaction_id": "0x3e30f90e21b8c3065361638d80f932b62e649f804f204afa3e51d92c08623f62"
+      }
+    }
+  ]
+}
+```
+
 ## ethereum-usdc-approval_received
 
-**USDC接受授权**　`ethereum.usdc.approval_received`
+**USDC · 被授权方**　`ethereum.usdc.approval_received`
 
-监控的是被授权的地址（接受方）。`amount_units` 是授权额度，零额度同样有效。
+[授权判定与 transferFrom 过滤规则](../API.md#approval-rules)
+
+**接受授权 · approve**　额度设为 100 USDC。
 
 ```json
 {
@@ -453,7 +596,7 @@
       "rule_version": "1",
       "created_at": "2026-12-01T00:00:02.000Z",
       "event": {
-        "amount_units": "17",
+        "amount_units": "100000000",
         "amount_usd": null,
         "asset_code": "ethereum.usdc",
         "block_hash": "0x1417ecaec75039599f2a8deab60fb620c8e078e5a6555db16d46e440450707bf",
@@ -462,7 +605,8 @@
         "chain": "ethereum",
         "decimals": 6,
         "event_data": {
-          "contract": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"
+          "contract": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+          "action": "approve"
         },
         "event_id": "d494de4bc281b34efd5504355f6895447f5a54c1e433910fb57d12f1c7d5a6ce",
         "event_index": "log:0",
@@ -470,6 +614,50 @@
         "network": "mainnet",
         "to_address": "0x2222222222222222222222222222222222222222",
         "transaction_id": "0x378f117e002fffd7d4533ad8a90f5d0c60eecd05f9fc2360e12bb177bec69c4f"
+      }
+    }
+  ]
+}
+```
+
+**授权被撤销 · revoke**　额度设为 0 USDC。
+
+```json
+{
+  "schema_version": 1,
+  "app_id": "app_ec3cd8705c36add1d5edaa9a23bce606",
+  "request_id": "366a7122103cb71c9d74984293bb8d468fe1930e41f65f2d2f8be87531ebad16",
+  "notifications": [
+    {
+      "notification_id": "0f58ea10e6b1c9bd92e995982cdb5b0b921cab8810f801a17ae46dba6a25408a",
+      "event_code": "ethereum.usdc.approval_received",
+      "transaction_type": "normal",
+      "monitor_id": "monitor_1efcae164adaf382ad80e27af682ca44",
+      "matched_address": "0x2222222222222222222222222222222222222222",
+      "match_role": "spender",
+      "direction": null,
+      "custom_reference": "customer-42",
+      "rule_version": "1",
+      "created_at": "2026-12-01T00:00:02.000Z",
+      "event": {
+        "amount_units": "0",
+        "amount_usd": null,
+        "asset_code": "ethereum.usdc",
+        "block_hash": "0x1417ecaec75039599f2a8deab60fb620c8e078e5a6555db16d46e440450707bf",
+        "block_height": "19",
+        "block_time": "2026-12-01T00:00:00.000Z",
+        "chain": "ethereum",
+        "decimals": 6,
+        "event_data": {
+          "contract": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+          "action": "revoke"
+        },
+        "event_id": "fdad27d1ae41345a817a727108d80f3c66c5b83dc942806a34a79d8a11eb1f08",
+        "event_index": "log:0",
+        "from_address": "0x1111111111111111111111111111111111111111",
+        "network": "mainnet",
+        "to_address": "0x2222222222222222222222222222222222222222",
+        "transaction_id": "0x730ec4de136821adac7dbbea266ed8c7d015e0b669ee8440a19182a402eef960"
       }
     }
   ]
