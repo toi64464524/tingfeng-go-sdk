@@ -28,6 +28,10 @@ const (
 	MatchRoleSender     = "sender"
 	MatchRoleSubject    = "subject"
 	ActivationFeeSUN    = "activation_fee_sun"
+	TronStakingWithdraw = "tron.staking.withdraw"
+	WithdrawType        = "withdraw_type"
+	WithdrawPrincipal   = "principal"
+	WithdrawReward      = "reward"
 	TransactionNormal   = "normal"
 	TransactionInternal = "internal"
 )

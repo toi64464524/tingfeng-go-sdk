@@ -130,6 +130,13 @@ func TestContract(t *testing.T) {
 		t.Fatal("逐条交易类型不匹配")
 	}
 	sender, subject := events[2].(tf.Data), events[3].(tf.Data)
+	principal, reward := events[4].(tf.Data), events[5].(tf.Data)
+	if reward["event_code"] != tf.TronStakingWithdraw ||
+		principal["event"].(tf.Data)["event_data"].(tf.Data)[tf.WithdrawType] != tf.WithdrawPrincipal ||
+		reward["event"].(tf.Data)["event_data"].(tf.Data)[tf.WithdrawType] != tf.WithdrawReward ||
+		reward["event"].(tf.Data)["amount_units"] != "26954855371" {
+		t.Fatal("提取类型或金额错误")
+	}
 	if sender["event_code"] != tf.TronAccountActivate || sender["match_role"] != tf.MatchRoleSender ||
 		subject["match_role"] != tf.MatchRoleSubject ||
 		sender["event"].(tf.Data)["event_data"].(tf.Data)[tf.ActivationFeeSUN] != "1000000" ||

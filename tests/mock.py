@@ -93,6 +93,9 @@ if __name__ == "__main__":
         pair = json.loads(sample.split("## tron-account-activate", 1)[1].split("```json", 1)[1].split("```", 1)[0])
         payload = json.loads(body)
         payload["notifications"].extend(pair["notifications"])
+        section = sample.split("## tron-staking-withdraw", 1)[1].split("## tron-trx-income", 1)[0]
+        for chunk in section.split("```json")[1:]:
+            payload["notifications"].extend(json.loads(chunk.split("```", 1)[0])["notifications"])
         body = json.dumps(payload, separators=(",", ":"))
         ts, nonce = str(int(time.time())), secrets.token_hex(16)
         sig = sign(secret, "\n".join(("v1",ts,nonce,hash_body(body.encode()))))

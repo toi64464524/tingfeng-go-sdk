@@ -565,7 +565,18 @@ TRON 仍有 17 个订阅项。已有激活订阅无需修改。若业务只处�
 
 **TRX提取**　`tron.staking.withdraw`
 
-按 `notification_id` 去重，按 `event.transaction_id` 关联交易。
+已订阅 `tron.staking.withdraw` 的地址无需新增事件。交易类型和金额过滤条件仍然生效。两者均匹配操作账户（`match_role=owner`）。读取 `event.event_data.withdraw_type` 区分类型，金额取 `event.amount_units`，单位 SUN，除以 1,000,000 得到 TRX。不要使用浮点数处理原始金额。
+
+| withdraw_type | 含义 | 原生合约 | 金额来源 |
+|---|---|---|---|
+| `principal` | 提取到期本金 | `WithdrawExpireUnfreezeContract`、`UnfreezeBalanceV2Contract`、`CancelAllUnfreezeV2Contract` | `withdraw_expire_amount` |
+| `reward` | 领取投票奖励 | `WithdrawBalanceContract` | `withdraw_amount` |
+
+只对成功且相应金额大于零的操作生成提取事件。旧版的本金回调可能缺少该字段，可按上述本金合约识别。其他未知值请保留原始事件。同一交易还可能有带宽消费或解押通知，请按 `notification_id` 去重，勿按交易哈希合并。
+
+以下两个示例使用模拟标识。金额是十进制整数字符串，示例中的 `amount_usd: null` 表示没有美元估值。
+
+### 提取本金示例（2,000,000 TRX）
 
 ```json
 {
@@ -585,7 +596,7 @@ TRON 仍有 17 个订阅项。已有激活订阅无需修改。若业务只处�
       "rule_version": "1",
       "created_at": "2026-12-01T00:00:02.000Z",
       "event": {
-        "amount_units": "723000400050006000",
+        "amount_units": "2000000000000",
         "amount_usd": null,
         "asset_code": "tron.trx",
         "block_hash": "21c1aab66a36ce701525ebefab1812031bc5d2d8d321fb39b96ae4b982eda067",
@@ -594,7 +605,8 @@ TRON 仍有 17 个订阅项。已有激活订阅无需修改。若业务只处�
         "chain": "tron",
         "decimals": 6,
         "event_data": {
-          "contract_type": "WithdrawExpireUnfreezeContract"
+          "contract_type": "WithdrawExpireUnfreezeContract",
+          "withdraw_type": "principal"
         },
         "event_id": "36a964eb047a0d68fd50ab51d23cf458c85540419cd52872b7ba04bcb84f8685",
         "event_index": "contract:0:withdraw",
@@ -602,6 +614,50 @@ TRON 仍有 17 个订阅项。已有激活订阅无需修改。若业务只处�
         "network": "mainnet",
         "to_address": null,
         "transaction_id": "3f9c0005adc46d8c79e5222cb0a406896a9d609021b8b9ccbd4a32af55745479"
+      }
+    }
+  ]
+}
+```
+
+### 领取奖励示例（26,954.855371 TRX）
+
+```json
+{
+  "schema_version": 1,
+  "app_id": "app_5f8384e928dd06f8ced15fc1c86d989d",
+  "request_id": "0d165febbfbc97b684ce404e55184c79815aa01ab93d2122dd658a1beea56c0a",
+  "notifications": [
+    {
+      "notification_id": "2c07c80b346046e1c81943f0ae9c4e13659ba99eaabef99018f74278bdd66064",
+      "event_code": "tron.staking.withdraw",
+      "transaction_type": "normal",
+      "monitor_id": "monitor_c1286d14f21dd3c63c37058817f80216",
+      "matched_address": "TBXSw8fM4jpQkGc6zZjsVABFpVN7UvXPdV",
+      "match_role": "owner",
+      "direction": null,
+      "custom_reference": "customer-42",
+      "rule_version": "1",
+      "created_at": "2026-12-01T00:00:02.000Z",
+      "event": {
+        "amount_units": "26954855371",
+        "amount_usd": null,
+        "asset_code": "tron.trx",
+        "block_hash": "21c1aab66a36ce701525ebefab1812031bc5d2d8d321fb39b96ae4b982eda067",
+        "block_height": "19",
+        "block_time": "2026-12-01T00:00:00.000Z",
+        "chain": "tron",
+        "decimals": 6,
+        "event_data": {
+          "contract_type": "WithdrawBalanceContract",
+          "withdraw_type": "reward"
+        },
+        "event_id": "3c65ad242f709212b165a35c78c8d1788845964e80465ec79e8c3afb38b3b009",
+        "event_index": "contract:0:withdraw",
+        "from_address": null,
+        "network": "mainnet",
+        "to_address": null,
+        "transaction_id": "b1e59d384e44403e6c3bdd4cae63eb2bbf6da22bab123083dcdf80ad2fc2f72c"
       }
     }
   ]

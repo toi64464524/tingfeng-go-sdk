@@ -559,7 +559,7 @@ TON 新增监控时，`display_address` 和 `matched_address` 保留提交时的
 | `tron.resource.consume` | 资源消费 | [带宽](webhooks/tron.md#tron-resource-consume-bandwidth) · [能量](webhooks/tron.md#tron-resource-consume-energy) |
 | `tron.staking.stake` | TRX质押 | [查看 JSON](webhooks/tron.md#tron-staking-stake) |
 | `tron.staking.unstake` | TRX解押 | [查看 JSON](webhooks/tron.md#tron-staking-unstake) |
-| `tron.staking.withdraw` | TRX提取 | [查看 JSON](webhooks/tron.md#tron-staking-withdraw) |
+| `tron.staking.withdraw` | TRX提取（本金或奖励，按 `event.event_data.withdraw_type` 区分） | [查看 JSON](webhooks/tron.md#tron-staking-withdraw) |
 | `tron.trx.income` | TRX转入 | [查看 JSON](webhooks/tron.md#tron-trx-income) |
 | `tron.trx.expense` | TRX转出 | [查看 JSON](webhooks/tron.md#tron-trx-expense) |
 | `tron.usdt.approval` | USDT发起授权 | [查看 JSON](webhooks/tron.md#tron-usdt-approval) |
