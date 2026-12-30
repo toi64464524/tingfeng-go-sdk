@@ -9,7 +9,7 @@
 Go 1.21+，仅使用标准库。在业务项目的 Go 模块目录执行以下命令。
 
 ```bash
-go get github.com/toi64464524/tingfeng-go-sdk@0d64e7137fd56c9496424120d0de46082670e513
+go get github.com/toi64464524/tingfeng-go-sdk@e3ef5ef34e6c189fc4bad599861986e10ad8e385
 ```
 
 在 Go 文件中使用 `import tf "github.com/toi64464524/tingfeng-go-sdk"`。
@@ -264,6 +264,38 @@ _ = batch // 按 notification_id 入库去重
 1. 核对 `batch.app_id` 与本地应用一致。批次的 `request_id` 用于跟踪一次投递。
 2. 遍历 `notifications`，按应用和 `notification_id` 建唯一约束。写入通知与业务变更应使用同一事务，重复事件跳过。同笔交易可能同时有转入和转出，不能只用交易哈希去重。
 3. 批次全部可靠落库或写入持久队列后返回 HTTP 204。暂时无法保存时返回 5xx。SDK 不保存 nonce 或业务去重记录。
+
+### 代币授权与撤销
+
+ETH、BSC 的 USDT/USDC 及 TRON 的 USDT 沿用原有事件码。验签后逐条读取 `match_role` 和 `event.event_data.action`。持有人收到 `approval`，被授权方收到 `approval_received`。两者都可能表示撤销。
+
+例如 `approve(0)` 匹配成功时返回 `revoke`。代扣 `transferFrom` 附带的额度更新即使归零也不会单独触发授权通知。旧回调缺少动作时保留为未知。
+
+[判定规则及完整回调](API.md#approval-rules) · [ETH](webhooks/ethereum.md#ethereum-usdt-approval) · [BSC](webhooks/bsc.md#bsc-usdt-approval) · [TRON](webhooks/tron.md#tron-usdt-approval)
+
+```go
+// 使用标准库 regexp 和 fmt，tf 为本 SDK 的导入别名。
+pattern := regexp.MustCompile(`^(ethereum|bsc|tron)\.usd[tc]\.approval(_received)?$`)
+items, _ := batch["notifications"].([]any)
+for _, raw := range items {
+    item, _ := raw.(tf.Data)
+    code, _ := item["event_code"].(string)
+    if !pattern.MatchString(code) {
+        continue
+    }
+    event, _ := item["event"].(tf.Data)
+    data, _ := event["event_data"].(tf.Data)
+    owner := item["match_role"] == tf.MatchRoleOwner
+    label := "未知授权动作"
+    switch data[tf.ApprovalAction] {
+    case tf.ApprovalApprove:
+        if owner { label = "发起授权" } else { label = "接受授权" }
+    case tf.ApprovalRevoke:
+        if owner { label = "撤销授权" } else { label = "授权被撤销" }
+    }
+    fmt.Println(label)
+}
+```
 
 ### TRON 提取本金和领取奖励
 
